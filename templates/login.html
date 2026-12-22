@@ -1,0 +1,14 @@
+{{define "content"}}
+<div class="narrow">
+<img class="logo" src="/static/logo.svg" alt="" width="1582" height="821">
+<h1>Log in</h1>
+{{with .Data.Error}}<p class="flash bad" role="alert">{{.}}</p>{{end}}
+<form method="post" action="/login" class="stack">
+  <input type="hidden" name="next" value="{{.Data.Next}}">
+  <label>Email <input name="email" type="email" value="{{.Data.Email}}" required autocomplete="username"></label>
+  <label>Password <input name="password" type="password" required autocomplete="current-password"></label>
+  <button>Log in</button>
+</form>
+<p class="note">Accounts are created by an admin. If you forgot your password, ask them for a new one.</p>
+</div>
+{{end}}

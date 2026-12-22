@@ -1,0 +1,29 @@
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://mlsks:${POSTGRES_PASSWORD:?set it in .env}@db:5432/mlsks
+    volumes:
+      - ./data:/data:ro
+    ports:
+      # Only for the reverse proxy on this machine, which provides HTTPS.
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+  db:
+    image: postgres:18
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: mlsks
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - db:/var/lib/postgresql
+    healthcheck:
+      test: pg_isready -U mlsks
+      interval: 2s
+      retries: 30
+volumes:
+  db:

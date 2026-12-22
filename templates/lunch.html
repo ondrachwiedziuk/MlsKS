@@ -1,0 +1,37 @@
+{{define "booked"}}
+{{if .Booked}}
+<details><summary>{{len .Booked}} booked</summary><ol>{{range .Booked}}<li>{{.Name}}</li>{{end}}</ol></details>
+{{else}}<p class="note">Nobody booked{{if .Open}} yet{{end}}.</p>{{end}}
+{{end}}
+{{define "content"}}
+<h1>Lunch</h1>
+{{range .Data.Open}}
+<article class="lunch">
+  <h2>{{.Name}}</h2>
+  <p>{{with .Cook}}Cooked by {{.}}<br>{{end}}Book until {{when .Deadline}}</p>
+  {{if .Mine}}
+  <form method="post" action="/lunch/cancel"><input type="hidden" name="id" value="{{.ID}}"><b class="tag">You are in</b> <button class="plain">Cancel booking</button></form>
+  {{else}}
+  <form method="post" action="/lunch/book"><input type="hidden" name="id" value="{{.ID}}"><button>Book</button></form>
+  {{end}}
+  {{template "booked" .}}
+</article>
+{{else}}
+<p class="empty">There is no lunch to book right now.</p>
+{{end}}
+
+<h2>Pay for lunch</h2>
+<p>Booking is free. You pay {{money .Data.Price}} when lunch is served, by scanning its QR code or here.</p>
+<p><a class="button plain" href="/buy/lunch">Pay for lunch</a></p>
+
+{{if .Data.Closed}}
+<h2>Booking closed</h2>
+{{range .Data.Closed}}
+<article class="lunch">
+  <h3>{{.Name}}{{if .Mine}} <b class="tag">You are in</b>{{end}}</h3>
+  <p>{{with .Cook}}Cooked by {{.}}<br>{{end}}Closed {{when .Deadline}}</p>
+  {{template "booked" .}}
+</article>
+{{end}}
+{{end}}
+{{end}}

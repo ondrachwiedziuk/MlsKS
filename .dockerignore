@@ -1,0 +1,15 @@
+# Credentials and user data must not get into the image or the build cache.
+.env
+.env.*
+data
+backup*
+*.dump
+*.sql
+*.sql.gz
+!schema.sql
+
+.git
+.claude
+/mlsks
+*.md
+docker-compose*.yml

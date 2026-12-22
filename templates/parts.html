@@ -1,0 +1,31 @@
+{{define "rows"}}
+{{if .}}
+<ul class="rows">
+  {{range .}}
+  <li><a href="/tx/{{.ID}}">
+    <span class="what"><strong>{{.Name}}</strong>{{with .Description}}<small>{{.}}</small>{{end}}<small>{{when .CreatedAt}}</small></span>
+    <span class="amount{{if gt .Amount 0}} plus{{end}}">{{signed .Amount}}</span>
+  </a></li>
+  {{end}}
+</ul>
+{{else}}
+<p class="empty">No transactions yet.</p>
+{{end}}
+{{end}}
+
+{{define "info"}}
+<label>Name <input name="name" value="{{.Name}}" required maxlength="200" autocomplete="off"></label>
+<label>Email <input name="email" type="email" value="{{.Email}}" required maxlength="200" autocomplete="off"></label>
+<div class="pair">
+  <label>Arrival <input name="arrival" type="datetime-local" value="{{input .Arrival}}"></label>
+  <label>Departure <input name="departure" type="datetime-local" value="{{input .Departure}}"></label>
+</div>
+{{end}}
+
+{{define "adminnav"}}
+<nav class="sub" aria-label="Admin">
+  <a href="/admin"{{if eq . "/admin"}} aria-current="page"{{end}}>Users</a>
+  <a href="/admin/transactions"{{if eq . "/admin/transactions"}} aria-current="page"{{end}}>Transactions</a>
+  <a href="/admin/qr"{{if eq . "/admin/qr"}} aria-current="page"{{end}}>QR codes</a>
+</nav>
+{{end}}

@@ -1,0 +1,31 @@
+{{define "content"}}
+{{template "adminnav" .Path}}
+<form method="post" action="/admin/qr/print">
+<div class="screen">
+<h1>QR codes</h1>
+{{if .Data.Printers}}
+<p>Print labels on a label printer, or print this whole page on paper from the browser. The codes stay valid when prices change, but the printed price does not.</p>
+<div class="printer">
+  <label>Label printer <select name="printer">{{range .Data.Printers}}<option{{if eq .Name $.Data.Selected}} selected{{end}}>{{.Name}}</option>{{end}}</select></label>
+  <button name="code" value="all" class="plain">Print all {{len .Data.Codes}} labels</button>
+</div>
+{{else}}
+<p>Print this page and cut the codes out. The codes stay valid when prices change, but the printed price does not.</p>
+{{if .Data.Broken}}<p class="flash bad">The file printers.json has a mistake, so label printers are not available. The app's log says where.</p>{{end}}
+{{end}}
+</div>
+<div class="codes">
+  {{range .Data.Codes}}
+  <figure>
+    <figcaption><strong>{{.Title}}</strong><span>{{.Note}}</span></figcaption>
+    {{.SVG}}
+    <small>{{.URL}}</small>
+    <div class="screen">
+      {{if $.Data.Printers}}<button name="code" value="{{.Path}}">Print label</button>{{end}}
+      <a href="/admin/qr/label.png?code={{.Path}}" download="{{.Title}}.png">Download label</a>
+    </div>
+  </figure>
+  {{end}}
+</div>
+</form>
+{{end}}

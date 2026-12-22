@@ -1,0 +1,18 @@
+{{define "content"}}
+<h1>Sauna</h1>
+{{with .Data}}
+{{if .Since}}
+<section class="receipt">
+  <p>Inside since {{when .Since}}</p>
+  <strong>{{.Spent}}</strong>
+  <p>{{money .SoFar}} so far, {{.Cap}} is the most you pay for</p>
+</section>
+<form method="post" action="/sauna/leave" class="actions"><button>Leave and pay</button></form>
+<p class="note">Or scan the exit code next to the sauna.</p>
+{{else}}
+<p>{{money .PerHour}} per hour, counted from when you enter until you leave. You pay for {{.Cap}} at most.</p>
+<form method="post" action="/sauna/enter" class="actions"><button>Enter</button></form>
+<p class="note">Or scan the entry code next to the sauna.</p>
+{{end}}
+{{end}}
+{{end}}

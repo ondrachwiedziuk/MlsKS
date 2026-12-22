@@ -1,0 +1,16 @@
+{{define "content"}}
+{{with .Data}}
+<section class="receipt plain">
+  <h1>{{.Item.Name}}</h1>
+  <strong>{{money .Item.Price}}</strong>
+  <p>Your balance will be {{money .After}}.</p>
+</section>
+<div class="actions">
+  <form method="post" action="/buy/{{.Kind}}">
+    <input type="hidden" name="item" value="{{.Item.Code}}">
+    <button>Buy</button>
+  </form>
+  <a class="button plain" href="{{if eq .Kind "lunch"}}/lunch{{else}}/mlsnik{{end}}">Cancel</a>
+</div>
+{{end}}
+{{end}}

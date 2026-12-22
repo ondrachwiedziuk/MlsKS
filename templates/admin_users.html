@@ -1,0 +1,20 @@
+{{define "content"}}
+{{template "adminnav" .Path}}
+<div class="head"><h1>Users</h1><a class="button" href="/admin/users/new">Create user</a></div>
+<p>{{.Data.Here}} of {{len .Data.Users}} are here now.</p>
+<div class="scroll"><table>
+  <thead><tr><th>Name</th><th>Email</th><th>Arrival</th><th>Departure</th><th class="num">Balance</th></tr></thead>
+  <tbody>
+  {{range .Data.Users}}
+  <tr>
+    <td><a href="/admin/users/{{.ID}}">{{.Name}}</a>{{if .IsAdmin}} <b class="tag">Admin</b>{{end}}{{if .Here}} <b class="tag here">Here</b>{{end}}</td>
+    <td>{{.Email}}</td>
+    <td>{{with .Arrival}}{{when .}}{{end}}</td>
+    <td>{{with .Departure}}{{when .}}{{end}}</td>
+    <td class="num{{if lt .Balance 0}} minus{{end}}">{{money .Balance}}</td>
+  </tr>
+  {{end}}
+  </tbody>
+  <tfoot><tr><td colspan="4">Total</td><td class="num">{{money .Data.Total}}</td></tr></tfoot>
+</table></div>
+{{end}}

@@ -1,0 +1,18 @@
+{{define "content"}}
+{{with .Data}}
+<section class="receipt">
+  <h1>{{.Name}}</h1>
+  <strong>{{signed .Amount}}</strong>
+  {{with .Description}}<p>{{.}}</p>{{end}}
+  <p>{{when .CreatedAt}}{{if .Admin}} · entered by an admin{{end}}</p>
+</section>
+<p class="after">Your balance is <b>{{money $.User.Balance}}</b>.</p>
+<div class="actions">
+  <a class="button" href="/">Done</a>
+  {{if .CanUndo}}
+  <form method="post" action="/tx/{{.ID}}/undo"><button class="plain">Undo{{if eq .Kind "shared_paid"}} for everyone{{end}}</button></form>
+  {{end}}
+</div>
+{{if .CanUndo}}<p class="note">You can undo this for 10 minutes.</p>{{end}}
+{{end}}
+{{end}}

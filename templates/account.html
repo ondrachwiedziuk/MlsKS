@@ -1,0 +1,38 @@
+{{define "content"}}
+<h1>Account</h1>
+<form method="post" action="/account" class="stack">
+  {{template "info" .Data}}
+  <button>Save</button>
+</form>
+
+<h2>Appearance</h2>
+<form method="post" action="/account/theme" class="theme">
+  <button class="plain" name="theme" value="" aria-pressed="{{eq .Theme ""}}">Same as device</button>
+  <button class="plain" name="theme" value="light" aria-pressed="{{eq .Theme "light"}}">Light</button>
+  <button class="plain" name="theme" value="dark" aria-pressed="{{eq .Theme "dark"}}">Dark</button>
+</form>
+
+<h2>Change password</h2>
+<form method="post" action="/account/password" class="stack">
+  <label>Current password <input name="current" type="password" required autocomplete="current-password"></label>
+  <label>New password <input name="password" type="password" required minlength="8" autocomplete="new-password"></label>
+  <label>New password again <input name="again" type="password" required minlength="8" autocomplete="new-password"></label>
+  <button>Change password</button>
+</form>
+
+<h2>Log out</h2>
+<form method="post" action="/logout"><button class="plain">Log out</button></form>
+
+<h2>Remove account</h2>
+{{if .Data.Balance}}
+<p>Your balance is {{money .Data.Balance}}. Settle it with an admin first, then you can remove the account.</p>
+{{else}}
+<details><summary>Remove my account</summary>
+<form method="post" action="/account/remove" class="stack">
+  <p>You will not be able to log in any more. This cannot be undone.</p>
+  <label>Current password <input name="current" type="password" required autocomplete="current-password"></label>
+  <button>Remove my account</button>
+</form>
+</details>
+{{end}}
+{{end}}

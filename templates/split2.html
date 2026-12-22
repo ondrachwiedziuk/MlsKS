@@ -1,0 +1,22 @@
+{{define "content"}}
+{{with .Data}}
+<h1>{{.Name}}</h1>
+<p>You paid <b>{{.Amount}}</b>. How much is whose?</p>
+{{with .Error}}<p class="flash bad" role="alert">{{.}}</p>{{end}}
+<form method="post" action="/split" class="stack">
+  <input type="hidden" name="ref" value="{{.Ref}}">
+  <input type="hidden" name="amount" value="{{.Amount}}">
+  <input type="hidden" name="name" value="{{.Name}}">
+  <input type="hidden" name="description" value="{{.Description}}">
+  <div class="shares">
+    {{range .People}}{{if .Selected}}
+    <input type="hidden" name="person" value="{{.ID}}">
+    <label><span>{{.Name}}{{if .Me}} (you){{end}}</span> <input name="share_{{.ID}}" inputmode="decimal" value="{{.Share}}" autocomplete="off"></label>
+    {{end}}{{end}}
+  </div>
+  <button name="action" value="save">Save</button>
+  <button name="action" value="equal" class="plain">Split equally</button>
+  <button name="action" value="people" class="plain">Change people or amount</button>
+</form>
+{{end}}
+{{end}}

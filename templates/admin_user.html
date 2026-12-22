@@ -1,0 +1,56 @@
+{{define "content"}}
+{{template "adminnav" .Path}}
+{{$page := printf "/admin/users/%d" .Data.Person.ID}}
+<div class="head"><h1>{{.Data.Person.Name}}</h1><p class="sum{{if lt .Data.Person.Balance 0}} minus{{end}}">{{money .Data.Person.Balance}}</p></div>
+<div class="columns">
+<div>
+  <h2>Add transaction</h2>
+  <form method="post" action="{{$page}}/transaction" class="stack">
+    <fieldset class="choice">
+      <legend>Direction</legend>
+      <label><input type="radio" name="direction" value="credit" checked> Add money (the user paid you)</label>
+      <label><input type="radio" name="direction" value="charge"> Charge the user</label>
+    </fieldset>
+    <label>Amount <input name="amount" inputmode="decimal" required autocomplete="off"></label>
+    <label>Name (optional) <input name="name" maxlength="200" autocomplete="off"></label>
+    <label>Description (optional) <input name="description" maxlength="200" autocomplete="off"></label>
+    <button>Add transaction</button>
+  </form>
+
+  <h2>Info</h2>
+  <form method="post" action="{{$page}}" class="stack">
+    {{template "info" .Data.Person}}
+    <label class="check"><input type="checkbox" name="admin" value="yes"{{if .Data.Person.IsAdmin}} checked{{end}}> Admin</label>
+    <button>Save</button>
+  </form>
+
+  <h2>Set password</h2>
+  <form method="post" action="{{$page}}/password" class="stack">
+    <label>New password <input name="password" value="{{.Data.Password}}" required minlength="8" autocomplete="off"></label>
+    <label class="check"><input type="checkbox" name="send" value="yes" checked> Send it to {{.Data.Person.Email}}</label>
+    <button>Set password</button>
+  </form>
+
+  <h2>Remove user</h2>
+  <form method="post" action="{{$page}}/remove" class="stack">
+    <p>{{.Data.Person.Name}} will not be able to log in. Their transactions stay in the records.{{if .Data.Person.Balance}} <b class="minus">Their balance is {{money .Data.Person.Balance}}, not zero.</b>{{end}}</p>
+    <label class="check"><input type="checkbox" name="sure" value="yes" required> Yes, remove this user</label>
+    <button class="plain">Remove user</button>
+  </form>
+</div>
+<div>
+  <h2>History</h2>
+  {{if .Data.Txs}}
+  <div class="scroll"><table>
+    <thead><tr><th>Date</th><th>Name</th><th class="num">Amount</th></tr></thead>
+    <tbody>
+    {{range .Data.Txs}}
+    <tr><td>{{when .CreatedAt}}</td><td>{{.Name}}{{if .Admin}} <b class="tag">Admin</b>{{end}}{{with .Description}}<small>{{.}}</small>{{end}}</td><td class="num">{{signed .Amount}}</td></tr>
+    {{end}}
+    </tbody>
+  </table></div>
+  {{else}}<p class="empty">No transactions yet.</p>{{end}}
+  {{with .Data.Older}}<p><a class="button plain" href="?before={{.}}">Older</a></p>{{end}}
+</div>
+</div>
+{{end}}

@@ -1,0 +1,33 @@
+# Credentials
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+
+# User data: prices, lunches, printers. Samples are in data.example/.
+/data/
+
+# Database backups and exports
+/backup*/
+*.dump
+*.sql
+*.sql.gz
+!/schema.sql
+
+# Local overrides and build output
+docker-compose.override.yml
+/mlsks
+*.test
+*.out
+*.log
+
+# Editors, tools and systems
+.claude/
+.idea/
+.vscode/
+*.swp
+.DS_Store
+
+# Other
+description.md

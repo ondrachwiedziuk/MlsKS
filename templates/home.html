@@ -1,0 +1,17 @@
+{{define "content"}}
+<section class="balance{{if lt .User.Balance 0}} owes{{end}}">
+  <p>{{.User.Name}}, {{if lt .User.Balance 0}}you owe{{else if gt .User.Balance 0}}you have{{else}}you are even{{end}}</p>
+  <strong>{{if lt .User.Balance 0}}{{money .User.Balance.Neg}}{{else}}{{money .User.Balance}}{{end}}</strong>
+</section>
+{{if .User.Here}}
+<form method="post" action="/depart" class="presence"><p>You are here since<br>{{when .User.Arrival}}</p><button class="plain">I am leaving</button></form>
+{{else}}
+<form method="post" action="/arrive" class="presence"><p>{{with .User.Departure}}You left<br>{{when .}}{{else}}Have you arrived at the event?{{end}}</p><button>I am here</button></form>
+{{end}}
+{{with .Data.Sauna}}
+<a class="notice" href="/sauna">You have been in the sauna since {{when .}}. <b>Leave</b></a>
+{{end}}
+<h2>Recent</h2>
+{{template "rows" .Data.Txs}}
+{{if .Data.Txs}}<p><a href="/history">All transactions</a></p>{{end}}
+{{end}}

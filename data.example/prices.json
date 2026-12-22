@@ -1,0 +1,16 @@
+{
+  "currency": "Kč",
+  "mlsnik": [
+    { "name": "Tatranka", "price": 15 },
+    { "name": "Horalka", "price": 16 },
+    { "name": "Kofila", "price": 20 },
+    { "name": "Brambůrky", "price": 35 },
+    { "name": "Gumoví medvídci", "price": 30 }
+  ],
+  "bezinka": [
+    { "code": "03", "name": "Bezinka 0,3 L", "price": 12 },
+    { "code": "05", "name": "Bezinka 0,5 L", "price": 20 }
+  ],
+  "sauna_per_hour": 60,
+  "lunch": 90
+}

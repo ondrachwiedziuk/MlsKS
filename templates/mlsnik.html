@@ -1,0 +1,13 @@
+{{define "content"}}
+<h1>Mlsník</h1>
+<ul class="goods">
+  {{range .Data.Mlsnik}}<li><a href="/buy/mlsnik?item={{.Code}}"><span>{{.Name}}</span><b>{{money .Price}}</b></a></li>{{end}}
+</ul>
+{{if .Data.Bezinka}}
+<h2>Bezinka</h2>
+<p class="note">Fastest with the QR code next to the tap.</p>
+<ul class="goods">
+  {{range .Data.Bezinka}}<li><a href="/buy/bezinka?item={{.Code}}"><span>{{.Name}}</span><b>{{money .Price}}</b></a></li>{{end}}
+</ul>
+{{end}}
+{{end}}
