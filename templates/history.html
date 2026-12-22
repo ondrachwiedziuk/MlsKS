@@ -1,5 +1,5 @@
 {{define "content"}}
-<h1>All transactions</h1>
+<h1>Všechny transakce</h1>
 {{template "rows" .Data.Txs}}
-{{with .Data.Older}}<p><a class="button plain" href="?before={{.}}">Older</a></p>{{end}}
+{{with .Data.Older}}<p><a class="button plain" href="?before={{.}}">Starší</a></p>{{end}}
 {{end}}

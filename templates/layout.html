@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en"{{with .Theme}} data-theme="{{.}}"{{end}}>
+<html lang="cs"{{with .Theme}} data-theme="{{.}}"{{end}}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -16,16 +16,16 @@
 <header class="top">
   <a class="brand" href="/"><img src="/static/logo.svg" alt="" width="1582" height="821"><span>Mls<b>KS</b></span></a>
   {{if .User}}
-  <nav class="main" aria-label="Main">
-    <a href="/"{{if eq .Path "/"}} aria-current="page"{{end}}>Home</a>
+  <nav class="main" aria-label="Hlavní">
+    <a href="/"{{if eq .Path "/"}} aria-current="page"{{end}}>Domů</a>
     <a href="/mlsnik"{{if eq .Path "/mlsnik"}} aria-current="page"{{end}}>Mlsník</a>
     <a href="/sauna"{{if eq .Path "/sauna"}} aria-current="page"{{end}}>Sauna</a>
-    <a href="/lunch"{{if eq .Path "/lunch"}} aria-current="page"{{end}}>Lunch</a>
-    <a href="/split"{{if eq .Path "/split"}} aria-current="page"{{end}}>Split</a>
+    <a href="/lunch"{{if eq .Path "/lunch"}} aria-current="page"{{end}}>Oběd</a>
+    <a href="/split"{{if eq .Path "/split"}} aria-current="page"{{end}}>Rozdělit</a>
   </nav>
   <div class="who">
     {{if .User.IsAdmin}}<a href="/admin">Admin</a>{{end}}
-    <a href="/account">Account</a>
+    <a href="/account">Účet</a>
   </div>
   {{end}}
 </header>

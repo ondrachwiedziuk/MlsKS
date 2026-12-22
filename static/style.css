@@ -200,6 +200,19 @@ main:has(.sub) { max-width: 1120px; }
   main:has(.sub) > .stack { max-width: 400px; }
 }
 
+/* Header links turn red. Only for a real pointer: on a phone the colour would stay after a tap. */
+.main a, .who a { transition: color .15s; }
+@media (hover: hover) {
+  .who a:hover { color: var(--red-text); }
+}
+@media (hover: hover) and (min-width: 800px) {
+  .main a:hover { color: var(--red-text); }
+}
+@media (hover: hover) and (max-width: 799.98px) {
+  /* the bottom bar is dark in both modes and marks the current page with solid red */
+  .main a:not([aria-current]):hover { color: #ff5c70; }
+}
+
 @media print {
   .top, .sub, .screen, .codes .screen { display: none; }
   main:has(.sub) { max-width: none; padding: 0; }

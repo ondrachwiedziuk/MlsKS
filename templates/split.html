@@ -1,20 +1,20 @@
 {{define "content"}}
-<h1>Split a payment</h1>
-<p>You paid for something together. Choose who takes part, then divide the amount.</p>
+<h1>Rozdělit platbu</h1>
+<p>Platíš něco za víc lidí? Vyber, koho se to týká, a pak částku rozděl.</p>
 {{with .Data}}
 {{with .Error}}<p class="flash bad" role="alert">{{.}}</p>{{end}}
 <form method="post" action="/split" class="stack">
   <input type="hidden" name="ref" value="{{.Ref}}">
-  <label>How much you paid <input name="amount" inputmode="decimal" value="{{.Amount}}" required autocomplete="off"></label>
-  <label>What it was for <input name="name" value="{{.Name}}" required maxlength="200"></label>
-  <label>Note (optional) <input name="description" value="{{.Description}}" maxlength="200"></label>
+  <label>Kolik to stálo <input name="amount" inputmode="decimal" value="{{.Amount}}" required autocomplete="off"></label>
+  <label>Za co to bylo <input name="name" value="{{.Name}}" required maxlength="200"></label>
+  <label>Poznámka (nepovinná) <input name="description" value="{{.Description}}" maxlength="200"></label>
   <fieldset class="people">
-    <legend>Who takes part</legend>
+    <legend>Koho se to týká</legend>
     {{range .People}}
-    <label><input type="checkbox" name="person" value="{{.ID}}"{{if .Selected}} checked{{end}}> {{.Name}}{{if .Me}} (you){{end}}</label>
+    <label><input type="checkbox" name="person" value="{{.ID}}"{{if .Selected}} checked{{end}}> {{.Name}}{{if .Me}} (ty){{end}}</label>
     {{end}}
   </fieldset>
-  <button name="action" value="equal">Continue</button>
+  <button name="action" value="equal">Pokračovat</button>
 </form>
 {{end}}
 {{end}}

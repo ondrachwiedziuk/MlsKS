@@ -1,7 +1,7 @@
 {{define "content"}}
 {{with .Data}}
 <h1>{{.Name}}</h1>
-<p>You paid <b>{{.Amount}}</b>. How much is whose?</p>
+<p>Celkem <b>{{.Amount}}</b>. Kolik je na koho?</p>
 {{with .Error}}<p class="flash bad" role="alert">{{.}}</p>{{end}}
 <form method="post" action="/split" class="stack">
   <input type="hidden" name="ref" value="{{.Ref}}">
@@ -11,12 +11,12 @@
   <div class="shares">
     {{range .People}}{{if .Selected}}
     <input type="hidden" name="person" value="{{.ID}}">
-    <label><span>{{.Name}}{{if .Me}} (you){{end}}</span> <input name="share_{{.ID}}" inputmode="decimal" value="{{.Share}}" autocomplete="off"></label>
+    <label><span>{{.Name}}{{if .Me}} (ty){{end}}</span> <input name="share_{{.ID}}" inputmode="decimal" value="{{.Share}}" autocomplete="off"></label>
     {{end}}{{end}}
   </div>
-  <button name="action" value="save">Save</button>
-  <button name="action" value="equal" class="plain">Split equally</button>
-  <button name="action" value="people" class="plain">Change people or amount</button>
+  <button name="action" value="save">Uložit</button>
+  <button name="action" value="equal" class="plain">Rozdělit rovným dílem</button>
+  <button name="action" value="people" class="plain">Změnit lidi nebo částku</button>
 </form>
 {{end}}
 {{end}}

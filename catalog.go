@@ -50,7 +50,7 @@ func (c *Catalog) Item(kind, code string) (Item, bool) {
 	case "bezinka":
 		items = c.Bezinka
 	case "lunch":
-		items = []Item{{Name: "Lunch", Price: c.LunchPrice}}
+		items = []Item{{Name: "Oběd", Price: c.LunchPrice}}
 	}
 	for _, it := range items {
 		if it.Code == code {

@@ -8,6 +8,7 @@ shared expenses. It replaces the sheet of paper next to the candy.
 - People buy by tapping an item or by scanning a QR code with their phone.
 - Admins create accounts, record payments and print the QR codes.
 - Written in Go with PostgreSQL. No JavaScript, one small program to run.
+- The user interface is in Czech. This README gives the Czech names of pages and buttons in bold.
 
 The original brief is in [description.md](description.md).
 
@@ -175,21 +176,21 @@ on dark backgrounds too; in `favicon.svg` the outline is thicker, because icons 
 ## How it behaves
 
 - **Balance**: negative means the person owes money. A database trigger updates it with every
-  transaction. When someone pays you, add it on their page in Admin.
-- **QR codes**: print them from Admin → QR codes. Scanning buys at once. Someone who is logged
+  transaction. When someone pays you, add it on their page in **Admin → Uživatelé**.
+- **QR codes**: print them from **Admin → QR kódy**. Scanning buys at once. Someone who is logged
   out logs in first and the purchase follows. Purchases can be undone for 10 minutes.
 - **Arrival and departure**: scan the codes at the door or use the button on the home page. The
-  latest times are on the user, every single one is in the transactions. Admin → Users shows who
-  is here now. Wrong times can be corrected in Account or by an admin.
-- **Label printers** (S1, 48 mm, continuous paper): Admin → QR codes prints on them over Bluetooth.
+  latest times are on the user, every single one is in the transactions. **Admin → Uživatelé**
+  shows who is here now. Wrong times can be corrected in **Účet** (account) or by an admin.
+- **Label printers** (S1, 48 mm, continuous paper): **Admin → QR kódy** prints on them over Bluetooth.
   This needs Linux, and the printer must be paired with the computer where MlsKS runs. If the app runs
-  elsewhere, use "Download label" and print the picture from a computer near the printer. In Docker,
+  elsewhere, use **Stáhnout štítek** (download label) and print the picture from a computer near the printer. In Docker,
   Bluetooth only works with host networking, which is how the `docker run` example above starts it. Darkness and speed are constants in `printer.go`.
 - **Sauna**: the entry code opens an empty transaction, the exit code fills in the price for the
   exact time, but never for more than 2 hours (`saunaCap` in `money.go`).
 - **Split**: the payer gets the whole amount as credit and everyone taking part, including the
   payer, is charged their share. The payer can undo it for 10 minutes.
-- **Dark mode** follows the device. Account → Appearance changes it for the current device.
+- **Dark mode** follows the device. **Účet → Vzhled** changes it for the current device.
 - **Removed users** cannot log in and disappear from lists, but their transactions stay.
   People can remove their own account only with a zero balance.
 

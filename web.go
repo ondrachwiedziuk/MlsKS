@@ -50,6 +50,7 @@ func newApp(store *Store, catalog *CatalogFile, mail *Mailer, baseURL, dataDir s
 	funcs := template.FuncMap{
 		"money":  func(m Money) string { return m.String() + "\u00a0" + a.catalog.Get().Currency },
 		"signed": func(m Money) string { return m.Signed() + "\u00a0" + a.catalog.Get().Currency },
+		"plural": plural,
 		"when":   func(t time.Time) string { return t.Local().Format("2. 1. 2006 15:04") },
 		"input": func(t *time.Time) string {
 			if t == nil {
@@ -132,6 +133,9 @@ func (a *App) routes() http.Handler {
 	if err := csrf.AddTrustedOrigin(a.baseURL); err != nil {
 		log.Printf("BASE_URL: %v", err)
 	}
+	csrf.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "Požadavek přišel z jiné stránky, a proto byl odmítnut.", http.StatusForbidden)
+	}))
 	return csrf.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
 		h.Set("Content-Security-Policy", "default-src 'none'; style-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
@@ -184,17 +188,17 @@ func (a *App) admin(h handler) http.HandlerFunc {
 }
 
 func (a *App) fail(w http.ResponseWriter, r *http.Request, u *User, err error) {
-	status, message := http.StatusInternalServerError, "Something went wrong. Please try again."
+	status, message := http.StatusInternalServerError, "Něco se pokazilo. Zkus to prosím znovu."
 	var ue userError
 	switch {
 	case errors.As(err, &ue):
 		status, message = http.StatusBadRequest, ue.Error()
 	case errors.Is(err, errNotFound):
-		status, message = http.StatusNotFound, "This page does not exist."
+		status, message = http.StatusNotFound, "Tahle stránka neexistuje."
 	default:
 		log.Printf("%s %s: %v", r.Method, r.URL.Path, err)
 	}
-	if err := a.render(w, r, u, status, "error", "Error", message); err != nil {
+	if err := a.render(w, r, u, status, "error", "Chyba", message); err != nil {
 		http.Error(w, message, status)
 	}
 }
@@ -293,10 +297,10 @@ func pathID(r *http.Request) (int64, error) {
 func formText(r *http.Request, field, label string, required bool) (string, error) {
 	s := strings.Join(strings.Fields(r.FormValue(field)), " ")
 	if s == "" && required {
-		return "", userError(label + " is missing.")
+		return "", userError("Vyplň pole „" + label + "“.")
 	}
 	if len([]rune(s)) > 200 {
-		return "", userError(label + " is too long.")
+		return "", userError("Text v poli „" + label + "“ je moc dlouhý.")
 	}
 	return s, nil
 }
@@ -308,17 +312,17 @@ func formTime(r *http.Request, field, label string) (*time.Time, error) {
 	}
 	t, err := time.ParseInLocation("2006-01-02T15:04", s, time.Local)
 	if err != nil {
-		return nil, userError(label + " is not a valid date and time.")
+		return nil, userError("V poli „" + label + "“ není platné datum a čas.")
 	}
 	return &t, nil
 }
 
 func checkPassword(p string) error {
 	if len([]rune(p)) < 8 {
-		return userError("The password needs at least 8 characters.")
+		return userError("Heslo musí mít aspoň 8 znaků.")
 	}
 	if len(p) > 1000 {
-		return userError("The password is too long.")
+		return userError("Heslo je moc dlouhé.")
 	}
 	return nil
 }
@@ -372,7 +376,7 @@ func (a *App) loginPage(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, next, http.StatusSeeOther)
 		return
 	}
-	if err := a.render(w, r, nil, http.StatusOK, "login", "Log in", loginData{Next: next}); err != nil {
+	if err := a.render(w, r, nil, http.StatusOK, "login", "Přihlášení", loginData{Next: next}); err != nil {
 		a.fail(w, r, nil, err)
 	}
 }
@@ -382,12 +386,12 @@ func (a *App) login(w http.ResponseWriter, r *http.Request) {
 	key := strings.ToLower(d.Email)
 	reject := func(status int, message string) {
 		d.Error = message
-		if err := a.render(w, r, nil, status, "login", "Log in", d); err != nil {
+		if err := a.render(w, r, nil, status, "login", "Přihlášení", d); err != nil {
 			a.fail(w, r, nil, err)
 		}
 	}
 	if a.logins.blocked(key) {
-		reject(http.StatusTooManyRequests, "Too many attempts. Try again in 15 minutes.")
+		reject(http.StatusTooManyRequests, "Příliš mnoho pokusů. Zkus to znovu za 15 minut.")
 		return
 	}
 	u, err := a.store.UserByEmail(r.Context(), d.Email)
@@ -399,7 +403,7 @@ func (a *App) login(w http.ResponseWriter, r *http.Request) {
 	}
 	if !u.CheckPassword(r.FormValue("password")) || u.ID == 0 {
 		a.logins.failed(key)
-		reject(http.StatusUnauthorized, "The email or the password is wrong.")
+		reject(http.StatusUnauthorized, "E-mail nebo heslo není správné.")
 		return
 	}
 	if err := a.startSession(w, r, u.ID); err != nil {
@@ -436,6 +440,17 @@ func (a *App) logout(w http.ResponseWriter, r *http.Request, u *User) error {
 	}
 	a.setCookie(w, sessionCookie, "", -1)
 	return a.redirect(w, r, "/login", "")
+}
+
+// plural picks the Czech form: 1 položka, 2 položky, 5 položek.
+func plural(n int, one, few, many string) string {
+	switch {
+	case n == 1:
+		return one
+	case n >= 2 && n <= 4:
+		return few
+	}
+	return many
 }
 
 func txPath(id int64) string { return fmt.Sprintf("/tx/%d", id) }

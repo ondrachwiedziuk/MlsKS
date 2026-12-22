@@ -13,7 +13,7 @@ type Money int64
 
 const maxMoney Money = 1_000_000_00
 
-var errMoney = errors.New("enter an amount such as 120 or 12,50")
+var errMoney = errors.New("zadej částku, třeba 120 nebo 12,50")
 
 // ParseMoney reads a non-negative amount with at most two decimals. Both "," and "." work.
 func ParseMoney(s string) (Money, error) {
@@ -33,7 +33,7 @@ func ParseMoney(s string) (Money, error) {
 		return 0, errMoney
 	}
 	if Money(n) > maxMoney {
-		return 0, fmt.Errorf("the largest possible amount is %s", maxMoney)
+		return 0, fmt.Errorf("nejvyšší možná částka je %s", maxMoney)
 	}
 	return Money(n), nil
 }

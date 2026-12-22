@@ -96,7 +96,7 @@ func firstAdmin(ctx context.Context, store *Store) error {
 	if err := checkPassword(password); err != nil {
 		return fmt.Errorf("ADMIN_PASSWORD: %w", err)
 	}
-	if _, err := store.CreateUser(ctx, cmp.Or(os.Getenv("ADMIN_NAME"), "Admin"), email, password, true); err != nil {
+	if _, err := store.CreateUser(ctx, cmp.Or(os.Getenv("ADMIN_NAME"), "Správce"), email, password, true); err != nil {
 		return err
 	}
 	log.Printf("created admin %s", email)

@@ -1,14 +1,14 @@
 {{define "content"}}
 {{template "adminnav" .Path}}
-<h1>Create user</h1>
+<h1>Nový uživatel</h1>
 {{with .Data}}
 {{with .Error}}<p class="flash bad" role="alert">{{.}}</p>{{end}}
 <form method="post" action="/admin/users/new" class="stack">
-  <label>Name <input name="name" value="{{.Name}}" required maxlength="200" autocomplete="off"></label>
-  <label>Email <input name="email" type="email" value="{{.Email}}" required maxlength="200" autocomplete="off"></label>
-  <label>Password <input name="password" value="{{.Password}}" required minlength="8" autocomplete="off"></label>
-  <p class="note">The password is sent to this email. You can keep the suggested one.</p>
-  <button>Create and send email</button>
+  <label>Jméno <input name="name" value="{{.Name}}" required maxlength="200" autocomplete="off"></label>
+  <label>E-mail <input name="email" type="email" value="{{.Email}}" required maxlength="200" autocomplete="off"></label>
+  <label>Heslo <input name="password" value="{{.Password}}" required minlength="8" autocomplete="off"></label>
+  <p class="note">Heslo přijde na tento e-mail. Navržené heslo můžeš nechat.</p>
+  <button>Vytvořit a poslat e-mail</button>
 </form>
 {{end}}
 {{end}}

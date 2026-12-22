@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 )
 
 const pageSize = 50
@@ -26,7 +28,7 @@ func (a *App) home(w http.ResponseWriter, r *http.Request, u *User) error {
 	if err != nil {
 		return err
 	}
-	return a.render(w, r, u, 200, "home", "Home", struct {
+	return a.render(w, r, u, 200, "home", "Domů", struct {
 		Sauna *time.Time
 		Txs   []Transaction
 	}{inside, txs})
@@ -53,7 +55,7 @@ func (a *App) history(w http.ResponseWriter, r *http.Request, u *User) error {
 	if err != nil {
 		return err
 	}
-	return a.render(w, r, u, 200, "history", "History", d)
+	return a.render(w, r, u, 200, "history", "Historie", d)
 }
 
 func (a *App) receipt(w http.ResponseWriter, r *http.Request, u *User) error {
@@ -75,12 +77,12 @@ func (a *App) undo(w http.ResponseWriter, r *http.Request, u *User) error {
 	}
 	err = a.store.Undo(r.Context(), u.ID, id)
 	if errors.Is(err, errNotFound) {
-		return userError("This can no longer be undone. Ask an admin to correct it.")
+		return userError("Tohle už nejde vrátit. Požádej o opravu správce.")
 	}
 	if err != nil {
 		return err
 	}
-	return a.redirect(w, r, "/", "Undone.")
+	return a.redirect(w, r, "/", "Vráceno zpět.")
 }
 
 // ---- mlsník and bezinka ----
@@ -111,7 +113,7 @@ func (a *App) buy(w http.ResponseWriter, r *http.Request, u *User) error {
 func (a *App) purchase(w http.ResponseWriter, r *http.Request, u *User, kind, code string) error {
 	item, ok := a.catalog.Get().Item(kind, code)
 	if !ok {
-		return userError("This is not on sale any more.")
+		return userError("Tohle už není v nabídce.")
 	}
 	id, err := a.store.AddTransaction(r.Context(), Transaction{UserID: u.ID, Kind: kind, Name: item.Name, Amount: -item.Price})
 	if err != nil {
@@ -163,9 +165,9 @@ func (a *App) arrive(w http.ResponseWriter, r *http.Request, u *User) error {
 		return err
 	}
 	if !changed {
-		return a.redirectBad(w, r, "/", "Your arrival is already noted. If the time is wrong, correct it in Account.")
+		return a.redirectBad(w, r, "/", "Tvůj příjezd už je zaznamenaný. Pokud čas nesedí, oprav ho v Účtu.")
 	}
-	return a.redirect(w, r, "/", "Welcome! Your arrival is noted.")
+	return a.redirect(w, r, "/", "Vítej! Příjezd je zaznamenaný.")
 }
 
 func (a *App) depart(w http.ResponseWriter, r *http.Request, u *User) error {
@@ -174,9 +176,9 @@ func (a *App) depart(w http.ResponseWriter, r *http.Request, u *User) error {
 		return err
 	}
 	if !changed {
-		return a.redirectBad(w, r, "/", "You are not marked as here, so your departure was not noted. You can fill in both times in Account.")
+		return a.redirectBad(w, r, "/", "Nemáš zaznamenaný příjezd, takže se odjezd neuložil. Oba časy můžeš doplnit v Účtu.")
 	}
-	return a.redirect(w, r, "/", "Goodbye! Your departure is noted.")
+	return a.redirect(w, r, "/", "Měj se! Odjezd je zaznamenaný.")
 }
 
 // ---- sauna ----
@@ -207,15 +209,15 @@ func (a *App) saunaEnter(w http.ResponseWriter, r *http.Request, u *User) error 
 		return err
 	}
 	if !entered {
-		return a.redirectBad(w, r, "/sauna", "You were already inside. If you forgot to scan the exit last time, leave now. You pay for "+formatDuration(saunaCap)+" at most.")
+		return a.redirectBad(w, r, "/sauna", "V sauně už jsi. Pokud minule zůstal odchod nenaskenovaný, odejdi teď. Zaplatíš nejvýš za "+formatDuration(saunaCap)+".")
 	}
-	return a.redirect(w, r, "/sauna", "Enjoy the sauna. Scan the exit code when you leave.")
+	return a.redirect(w, r, "/sauna", "Užij si saunu. Při odchodu naskenuj kód pro odchod.")
 }
 
 func (a *App) saunaLeave(w http.ResponseWriter, r *http.Request, u *User) error {
 	id, err := a.store.LeaveSauna(r.Context(), u.ID, a.catalog.Get().SaunaPerHour)
 	if errors.Is(err, errNotFound) {
-		return a.redirectBad(w, r, "/sauna", "You are not in the sauna, so there is nothing to pay.")
+		return a.redirectBad(w, r, "/sauna", "V sauně teď nejsi, takže není co platit.")
 	}
 	if err != nil {
 		return err
@@ -249,7 +251,7 @@ func (a *App) lunch(w http.ResponseWriter, r *http.Request, u *User) error {
 	}
 	slices.SortStableFunc(open, func(a, b lunchRow) int { return a.Deadline.Compare(b.Deadline) })
 	slices.SortStableFunc(closed, func(a, b lunchRow) int { return b.Deadline.Compare(a.Deadline) })
-	return a.render(w, r, u, 200, "lunch", "Lunch", struct {
+	return a.render(w, r, u, 200, "lunch", "Oběd", struct {
 		Price        Money
 		Open, Closed []lunchRow
 	}{c.LunchPrice, open, closed})
@@ -258,10 +260,10 @@ func (a *App) lunch(w http.ResponseWriter, r *http.Request, u *User) error {
 func (a *App) openLunch(r *http.Request) (Lunch, error) {
 	l, ok := a.catalog.Get().Lunch(r.PostFormValue("id"))
 	if !ok {
-		return l, userError("This lunch is no longer on the list.")
+		return l, userError("Tento oběd už není v nabídce.")
 	}
 	if !l.Open() {
-		return l, userError("Booking of this lunch is already closed.")
+		return l, userError("Přihlašování na tento oběd už skončilo.")
 	}
 	return l, nil
 }
@@ -274,7 +276,7 @@ func (a *App) lunchBook(w http.ResponseWriter, r *http.Request, u *User) error {
 	if err := a.store.BookLunch(r.Context(), u.ID, l); err != nil {
 		return err
 	}
-	return a.redirect(w, r, "/lunch", "Booked: "+l.Name+".")
+	return a.redirect(w, r, "/lunch", "Přihlášeno: "+l.Name+".")
 }
 
 func (a *App) lunchCancel(w http.ResponseWriter, r *http.Request, u *User) error {
@@ -285,7 +287,7 @@ func (a *App) lunchCancel(w http.ResponseWriter, r *http.Request, u *User) error
 	if err := a.store.CancelLunch(r.Context(), u.ID, l); err != nil {
 		return err
 	}
-	return a.redirect(w, r, "/lunch", "Booking cancelled: "+l.Name+".")
+	return a.redirect(w, r, "/lunch", "Odhlášeno: "+l.Name+".")
 }
 
 // ---- shared expenses ----
@@ -314,7 +316,7 @@ func (a *App) splitPage(w http.ResponseWriter, r *http.Request, u *User) error {
 		me := p.ID == u.ID
 		d.People = append(d.People, splitPerson{ID: p.ID, Name: p.Name, Me: me, Selected: me})
 	}
-	return a.render(w, r, u, 200, "split", "Split a payment", d)
+	return a.render(w, r, u, 200, "split", "Rozdělit platbu", d)
 }
 
 // split handles both steps, choosing people and dividing the amount. The action is
@@ -322,7 +324,7 @@ func (a *App) splitPage(w http.ResponseWriter, r *http.Request, u *User) error {
 // Everything typed so far travels in the form.
 func (a *App) split(w http.ResponseWriter, r *http.Request, u *User) error {
 	if err := r.ParseForm(); err != nil {
-		return userError("The form could not be read.")
+		return userError("Formulář se nepodařilo přečíst.")
 	}
 	users, err := a.store.Users(r.Context())
 	if err != nil {
@@ -331,7 +333,7 @@ func (a *App) split(w http.ResponseWriter, r *http.Request, u *User) error {
 	d := splitData{Ref: r.PostForm.Get("ref"), Amount: strings.TrimSpace(r.PostForm.Get("amount")),
 		Name: r.PostForm.Get("name"), Description: r.PostForm.Get("description")}
 	if d.Ref == "" || len(d.Ref) > 64 {
-		return userError("The form is incomplete. Please start again.")
+		return userError("Formulář není úplný. Začni prosím znovu.")
 	}
 	var selected []*splitPerson
 	for _, p := range users {
@@ -351,7 +353,7 @@ func (a *App) split(w http.ResponseWriter, r *http.Request, u *User) error {
 		if problem != "" {
 			status = http.StatusBadRequest
 		}
-		return a.render(w, r, u, status, page, "Split a payment", d)
+		return a.render(w, r, u, status, page, "Rozdělit platbu", d)
 	}
 
 	action := r.PostForm.Get("action")
@@ -360,21 +362,21 @@ func (a *App) split(w http.ResponseWriter, r *http.Request, u *User) error {
 	}
 	total, err := ParseMoney(d.Amount)
 	if err != nil {
-		return show("split", "How much did you pay? "+capitalize(err.Error())+".")
+		return show("split", "Kolik to stálo? "+capitalize(err.Error())+".")
 	}
 	if total == 0 {
-		return show("split", "How much did you pay?")
+		return show("split", "Kolik to stálo?")
 	}
-	name, err := formText(r, "name", "What it was for", true)
+	name, err := formText(r, "name", "Za co to bylo", true)
 	if err != nil {
 		return show("split", err.Error())
 	}
-	description, err := formText(r, "description", "The note", false)
+	description, err := formText(r, "description", "Poznámka", false)
 	if err != nil {
 		return show("split", err.Error())
 	}
 	if len(selected) == 0 || (len(selected) == 1 && selected[0].Me) {
-		return show("split", "Select at least one other person.")
+		return show("split", "Vyber aspoň jednoho dalšího člověka.")
 	}
 
 	if action != "save" {
@@ -402,16 +404,16 @@ func (a *App) split(w http.ResponseWriter, r *http.Request, u *User) error {
 	currency := a.catalog.Get().Currency
 	switch {
 	case sum < total:
-		return show("split2", fmt.Sprintf("%s %s of %s %s is not assigned to anyone yet.", total-sum, currency, total, currency))
+		return show("split2", fmt.Sprintf("Zbývá rozdělit %s %s z celkových %s %s.", total-sum, currency, total, currency))
 	case sum > total:
-		return show("split2", fmt.Sprintf("The shares are %s %s more than the %s %s you paid.", sum-total, currency, total, currency))
+		return show("split2", fmt.Sprintf("Podíly jsou o %s %s vyšší než zaplacených %s %s.", sum-total, currency, total, currency))
 	}
 
 	// The payer's id in the reference keeps people from touching each other's expenses.
 	ref := fmt.Sprintf("%d-%s", u.ID, d.Ref)
 	id, err := a.store.AddShared(r.Context(), u, ref, name, description, shares)
 	if errors.Is(err, errDuplicate) {
-		return a.redirect(w, r, "/", "This payment was already saved.")
+		return a.redirect(w, r, "/", "Tato platba už je uložená.")
 	}
 	if errors.Is(err, errGone) {
 		return show("split", capitalize(err.Error())+".")
@@ -422,38 +424,41 @@ func (a *App) split(w http.ResponseWriter, r *http.Request, u *User) error {
 	return a.redirect(w, r, txPath(id), "")
 }
 
-func capitalize(s string) string { return strings.ToUpper(s[:1]) + s[1:] }
+func capitalize(s string) string {
+	r, n := utf8.DecodeRuneInString(s)
+	return string(unicode.ToUpper(r)) + s[n:]
+}
 
 // ---- own account ----
 
 func (a *App) account(w http.ResponseWriter, r *http.Request, u *User) error {
-	return a.render(w, r, u, 200, "account", "Account", u)
+	return a.render(w, r, u, 200, "account", "Účet", u)
 }
 
 // readInfo copies the fields people may edit about themselves from the form to u.
 func readInfo(r *http.Request, u *User) (err error) {
-	if u.Name, err = formText(r, "name", "The name", true); err != nil {
+	if u.Name, err = formText(r, "name", "Jméno", true); err != nil {
 		return
 	}
 	if u.Email, err = formEmail(r); err != nil {
 		return
 	}
-	if u.Arrival, err = formTime(r, "arrival", "The arrival"); err != nil {
+	if u.Arrival, err = formTime(r, "arrival", "Příjezd"); err != nil {
 		return
 	}
-	if u.Departure, err = formTime(r, "departure", "The departure"); err != nil {
+	if u.Departure, err = formTime(r, "departure", "Odjezd"); err != nil {
 		return
 	}
 	for _, t := range []*time.Time{u.Arrival, u.Departure} {
 		if t != nil && t.After(time.Now()) {
-			return userError("The arrival and the departure cannot be in the future.")
+			return userError("Příjezd ani odjezd nemůže být v budoucnosti.")
 		}
 	}
 	if u.Departure != nil && u.Arrival == nil {
-		return userError("Fill in the arrival too.")
+		return userError("Vyplň i příjezd.")
 	}
 	if u.Arrival != nil && u.Departure != nil && u.Departure.Before(*u.Arrival) {
-		return userError("The departure is before the arrival.")
+		return userError("Odjezd je dřív než příjezd.")
 	}
 	return nil
 }
@@ -462,7 +467,7 @@ func formEmail(r *http.Request) (string, error) {
 	s := strings.TrimSpace(r.FormValue("email"))
 	addr, err := mail.ParseAddress(s)
 	if err != nil || addr.Address != s || len(s) > 200 {
-		return "", userError("The email address is not valid.")
+		return "", userError("E-mailová adresa není platná.")
 	}
 	return s, nil
 }
@@ -483,7 +488,7 @@ func (a *App) accountSave(w http.ResponseWriter, r *http.Request, u *User) error
 	if err := a.saveInfo(r, &edited); err != nil {
 		return a.problem(w, r, "/account", err)
 	}
-	return a.redirect(w, r, "/account", "Saved.")
+	return a.redirect(w, r, "/account", "Uloženo.")
 }
 
 // problem goes back to a form with a message when the user can fix the error.
@@ -497,14 +502,14 @@ func (a *App) problem(w http.ResponseWriter, r *http.Request, to string, err err
 
 func (a *App) accountPassword(w http.ResponseWriter, r *http.Request, u *User) error {
 	if !u.CheckPassword(r.PostFormValue("current")) {
-		return a.redirectBad(w, r, "/account", "The current password is wrong.")
+		return a.redirectBad(w, r, "/account", "Současné heslo není správné.")
 	}
 	password := r.PostFormValue("password")
 	if err := checkPassword(password); err != nil {
 		return a.problem(w, r, "/account", err)
 	}
 	if password != r.PostFormValue("again") {
-		return a.redirectBad(w, r, "/account", "The new passwords do not match.")
+		return a.redirectBad(w, r, "/account", "Nová hesla se neshodují.")
 	}
 	if err := a.store.SetPassword(r.Context(), u.ID, password); err != nil {
 		return err
@@ -512,7 +517,7 @@ func (a *App) accountPassword(w http.ResponseWriter, r *http.Request, u *User) e
 	if err := a.startSession(w, r, u.ID); err != nil {
 		return err
 	}
-	return a.redirect(w, r, "/account", "Password changed. Other devices were logged out.")
+	return a.redirect(w, r, "/account", "Heslo je změněné. Ostatní zařízení jsou odhlášená.")
 }
 
 func (a *App) accountTheme(w http.ResponseWriter, r *http.Request, u *User) error {
@@ -527,10 +532,10 @@ func (a *App) accountTheme(w http.ResponseWriter, r *http.Request, u *User) erro
 
 func (a *App) accountRemove(w http.ResponseWriter, r *http.Request, u *User) error {
 	if u.Balance != 0 {
-		return a.redirectBad(w, r, "/account", "Settle your balance with an admin before you remove the account.")
+		return a.redirectBad(w, r, "/account", "Než účet odebereš, vyrovnej se správcem svůj zůstatek.")
 	}
 	if !u.CheckPassword(r.PostFormValue("current")) {
-		return a.redirectBad(w, r, "/account", "The current password is wrong.")
+		return a.redirectBad(w, r, "/account", "Současné heslo není správné.")
 	}
 	if err := a.store.RemoveUser(r.Context(), u.ID); errors.Is(err, errLastAdmin) {
 		return a.redirectBad(w, r, "/account", capitalize(err.Error())+".")
@@ -538,5 +543,5 @@ func (a *App) accountRemove(w http.ResponseWriter, r *http.Request, u *User) err
 		return err
 	}
 	a.setCookie(w, sessionCookie, "", -1)
-	return a.redirect(w, r, "/login", "Your account was removed.")
+	return a.redirect(w, r, "/login", "Tvůj účet je odebraný.")
 }

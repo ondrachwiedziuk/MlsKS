@@ -76,18 +76,18 @@ func (m *Mailer) Send(ctx context.Context, to, subject, body string) error {
 	return client.DialAndSendWithContext(ctx, msg)
 }
 
-func (a *App) mailPassword(ctx context.Context, subject, name, email, password string) error {
-	return a.mail.Send(ctx, email, subject, fmt.Sprintf(`Hello %s,
+func (a *App) mailPassword(ctx context.Context, subject, email, password string) error {
+	return a.mail.Send(ctx, email, subject, fmt.Sprintf(`Ahoj,
 
-here is how you log in to MlsKS:
+takhle se přihlásíš do MlsKS:
 
-Address:  %s
-Email:    %s
-Password: %s
+Adresa: %s
+E-mail: %s
+Heslo:  %s
 
-Please change the password after you log in:
+Po přihlášení si prosím heslo změň:
 %s
-`, name, a.baseURL, email, password, a.link("/account")))
+`, a.baseURL, email, password, a.link("/account")))
 }
 
 func (a *App) link(path string) string {

@@ -291,11 +291,11 @@ func TestSauna(t *testing.T) {
 	e := newEnv(t)
 	id := e.addUser("Petr", false)
 	b := e.loggedIn("Petr")
-	if path, _, page := b.get("/qr/sauna/leave"); path != "/sauna" || !strings.Contains(page, "not in the sauna") {
+	if path, _, page := b.get("/qr/sauna/leave"); path != "/sauna" || !strings.Contains(page, "V sauně teď nejsi") {
 		t.Error(path)
 	}
 	b.get("/qr/sauna/enter")
-	if _, _, page := b.get("/qr/sauna/enter"); !strings.Contains(page, "already inside") {
+	if _, _, page := b.get("/qr/sauna/enter"); !strings.Contains(page, "V sauně už jsi") {
 		t.Error("second entry was not noticed")
 	}
 	e.balance(id, 0)
@@ -312,7 +312,7 @@ func TestSauna(t *testing.T) {
 	if _, err := e.store.db.Exec(context.Background(), `UPDATE transactions SET created_at = now() - interval '14 hours' WHERE kind = 'sauna_open'`); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, page := b.get("/qr/sauna/leave"); !strings.Contains(page, "(14 h), charged for 2 h") {
+	if _, _, page := b.get("/qr/sauna/leave"); !strings.Contains(page, "(14 h), účtováno 2 h") {
 		t.Error(page)
 	}
 	e.balance(id, -21000)
@@ -339,12 +339,12 @@ func TestArrivalAndDeparture(t *testing.T) {
 	}
 	b.get("/qr/depart") // never arrived
 	check(false, 0)
-	if path, _, page := b.get("/qr/arrive"); path != "/" || !strings.Contains(page, "Welcome") || !strings.Contains(page, "I am leaving") {
+	if path, _, page := b.get("/qr/arrive"); path != "/" || !strings.Contains(page, "Vítej") || !strings.Contains(page, "Odjíždím") {
 		t.Error(path, page)
 	}
 	b.get("/qr/arrive") // scanned twice
 	check(true, 1)
-	if _, _, page := admin.get("/admin"); !strings.Contains(page, "1 of 2 are here now") {
+	if _, _, page := admin.get("/admin"); !strings.Contains(page, "Právě tady: 1 z 2") {
 		t.Error(page)
 	}
 	if path, _, _ := b.get("/qr/depart", "Sec-Fetch-Site", "cross-site"); path != "/" {
@@ -373,7 +373,7 @@ func TestLunch(t *testing.T) {
 		t.Error("booked after the deadline:", status)
 	}
 	_, _, page := b.get("/lunch")
-	if !strings.Contains(page, "1 booked") || !strings.Contains(page, "<li>Petr</li>") {
+	if !strings.Contains(page, "1 přihlášený") || !strings.Contains(page, "<li>Petr</li>") {
 		t.Error(page)
 	}
 	e.balance(id, 0)
@@ -468,7 +468,7 @@ func TestAdmin(t *testing.T) {
 	if !regexp.MustCompile(`^/admin/users/\d+$`).MatchString(path) {
 		t.Error(path)
 	}
-	if _, status, body := admin.post("/admin/users/new", "name", "Nová", "email", "NOVA@example.org", "password", "long enough"); status != 400 || !strings.Contains(body, "already uses") {
+	if _, status, body := admin.post("/admin/users/new", "name", "Nová", "email", "NOVA@example.org", "password", "long enough"); status != 400 || !strings.Contains(body, "Tento e-mail už používá jiný účet") {
 		t.Error("duplicate email:", status)
 	}
 	admin.post(page+"/transaction", "direction", "credit", "amount", "500")
@@ -537,7 +537,7 @@ func TestPrintLabel(t *testing.T) {
 	e.addUser("Boss", true)
 	e.addUser("Petr", false)
 	admin := e.loggedIn("Boss")
-	if _, _, page := admin.get("/admin/qr"); strings.Contains(page, "Print label") {
+	if _, _, page := admin.get("/admin/qr"); strings.Contains(page, "Vytisknout štítek") {
 		t.Error("offers printing without printers")
 	}
 	e.write("printers.json", `[{"name":"OFFICE","address":"00:11:22:33:44:55"}]`)
@@ -551,10 +551,10 @@ func TestPrintLabel(t *testing.T) {
 	if _, status, _ := e.loggedIn("Petr").post("/admin/qr/print", "printer", "OFFICE", "code", "/qr/lunch"); status != 404 || dialled != "" {
 		t.Error("a user printed:", status)
 	}
-	if _, _, page := admin.post("/admin/qr/print", "printer", "NOPE", "code", "/qr/lunch"); !strings.Contains(page, "Choose a printer") {
+	if _, _, page := admin.post("/admin/qr/print", "printer", "NOPE", "code", "/qr/lunch"); !strings.Contains(page, "Vyber tiskárnu") {
 		t.Error(page)
 	}
-	if _, _, page := admin.post("/admin/qr/print", "printer", "OFFICE", "code", "/qr/lunch"); !strings.Contains(page, "Sent to OFFICE") {
+	if _, _, page := admin.post("/admin/qr/print", "printer", "OFFICE", "code", "/qr/lunch"); !strings.Contains(page, "Odesláno na OFFICE") {
 		t.Error(page)
 	}
 	if dialled != "00:11:22:33:44:55" {
@@ -576,7 +576,7 @@ func TestPrintLabel(t *testing.T) {
 		t.Error("not all labels were sent")
 	}
 	dialErr = errors.New("host is down")
-	if _, _, page := admin.post("/admin/qr/print", "printer", "OFFICE", "code", "/qr/lunch"); !strings.Contains(page, "failed") {
+	if _, _, page := admin.post("/admin/qr/print", "printer", "OFFICE", "code", "/qr/lunch"); !strings.Contains(page, "se nepovedl") {
 		t.Error(page)
 	}
 }

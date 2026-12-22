@@ -4,15 +4,15 @@
   <h1>{{.Name}}</h1>
   <strong>{{signed .Amount}}</strong>
   {{with .Description}}<p>{{.}}</p>{{end}}
-  <p>{{when .CreatedAt}}{{if .Admin}} · entered by an admin{{end}}</p>
+  <p>{{when .CreatedAt}}{{if .Admin}} · zadal správce{{end}}</p>
 </section>
-<p class="after">Your balance is <b>{{money $.User.Balance}}</b>.</p>
+<p class="after">Tvůj zůstatek je <b>{{money $.User.Balance}}</b>.</p>
 <div class="actions">
-  <a class="button" href="/">Done</a>
+  <a class="button" href="/">Hotovo</a>
   {{if .CanUndo}}
-  <form method="post" action="/tx/{{.ID}}/undo"><button class="plain">Undo{{if eq .Kind "shared_paid"}} for everyone{{end}}</button></form>
+  <form method="post" action="/tx/{{.ID}}/undo"><button class="plain">Vrátit zpět{{if eq .Kind "shared_paid"}} všem{{end}}</button></form>
   {{end}}
 </div>
-{{if .CanUndo}}<p class="note">You can undo this for 10 minutes.</p>{{end}}
+{{if .CanUndo}}<p class="note">Vrátit zpět to jde 10 minut.</p>{{end}}
 {{end}}
 {{end}}

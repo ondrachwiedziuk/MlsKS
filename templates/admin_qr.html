@@ -2,16 +2,16 @@
 {{template "adminnav" .Path}}
 <form method="post" action="/admin/qr/print">
 <div class="screen">
-<h1>QR codes</h1>
+<h1>QR kódy</h1>
 {{if .Data.Printers}}
-<p>Print labels on a label printer, or print this whole page on paper from the browser. The codes stay valid when prices change, but the printed price does not.</p>
+<p>Vytiskni štítky na tiskárně štítků, nebo celou stránku na papír z prohlížeče. Když se změní ceny, kódy platí dál, ale vytištěná cena už ne.</p>
 <div class="printer">
-  <label>Label printer <select name="printer">{{range .Data.Printers}}<option{{if eq .Name $.Data.Selected}} selected{{end}}>{{.Name}}</option>{{end}}</select></label>
-  <button name="code" value="all" class="plain">Print all {{len .Data.Codes}} labels</button>
+  <label>Tiskárna štítků <select name="printer">{{range .Data.Printers}}<option{{if eq .Name $.Data.Selected}} selected{{end}}>{{.Name}}</option>{{end}}</select></label>
+  <button name="code" value="all" class="plain">Vytisknout všechny štítky ({{len .Data.Codes}})</button>
 </div>
 {{else}}
-<p>Print this page and cut the codes out. The codes stay valid when prices change, but the printed price does not.</p>
-{{if .Data.Broken}}<p class="flash bad">The file printers.json has a mistake, so label printers are not available. The app's log says where.</p>{{end}}
+<p>Vytiskni tuto stránku a kódy vystřihni. Když se změní ceny, kódy platí dál, ale vytištěná cena už ne.</p>
+{{if .Data.Broken}}<p class="flash bad">V souboru printers.json je chyba, takže tiskárny štítků nejsou k dispozici. Kde přesně, je v logu aplikace.</p>{{end}}
 {{end}}
 </div>
 <div class="codes">
@@ -21,8 +21,8 @@
     {{.SVG}}
     <small>{{.URL}}</small>
     <div class="screen">
-      {{if $.Data.Printers}}<button name="code" value="{{.Path}}">Print label</button>{{end}}
-      <a href="/admin/qr/label.png?code={{.Path}}" download="{{.Title}}.png">Download label</a>
+      {{if $.Data.Printers}}<button name="code" value="{{.Path}}">Vytisknout štítek</button>{{end}}
+      <a href="/admin/qr/label.png?code={{.Path}}" download="{{.Title}}.png">Stáhnout štítek</a>
     </div>
   </figure>
   {{end}}

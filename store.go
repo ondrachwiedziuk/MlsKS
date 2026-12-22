@@ -57,10 +57,10 @@ var undoable = []string{"mlsnik", "bezinka", "lunch", "shared_paid"}
 
 var (
 	errNotFound  = pgx.ErrNoRows
-	errEmailUsed = errors.New("another account already uses this email")
-	errLastAdmin = errors.New("this is the only admin; appoint another one first")
-	errDuplicate = errors.New("already saved")
-	errGone      = errors.New("someone you selected no longer has an account")
+	errEmailUsed = errors.New("tento e-mail už používá jiný účet")
+	errLastAdmin = errors.New("tohle je jediný správce, nejdřív jmenuj dalšího")
+	errDuplicate = errors.New("už je to uložené")
+	errGone      = errors.New("někdo z vybraných už nemá účet")
 )
 
 type Store struct{ db *pgxpool.Pool }
@@ -327,7 +327,7 @@ func (s *Store) OpenSauna(ctx context.Context, userID int64) (*time.Time, error)
 // EnterSauna opens an empty transaction. It returns false when one is already open.
 func (s *Store) EnterSauna(ctx context.Context, userID int64) (bool, error) {
 	tag, err := s.db.Exec(ctx, insertTransaction+`ON CONFLICT DO NOTHING`,
-		userID, "sauna_open", "", "Sauna", "Inside", false, 0)
+		userID, "sauna_open", "", "Sauna", "Uvnitř", false, 0)
 	return tag.RowsAffected() == 1, err
 }
 
@@ -343,7 +343,7 @@ func (s *Store) LeaveSauna(ctx context.Context, userID int64, perHour Money) (id
 		spent := to.Sub(from)
 		description := fmt.Sprintf("%s – %s (%s)", from.Local().Format("2. 1. 15:04"), to.Local().Format("2. 1. 15:04"), formatDuration(spent))
 		if spent > saunaCap {
-			description += ", charged for " + formatDuration(saunaCap)
+			description += ", účtováno " + formatDuration(saunaCap)
 		}
 		_, err = tx.Exec(ctx, `UPDATE transactions SET kind = 'sauna', amount = $2, description = $3 WHERE id = $1`,
 			id, -saunaPrice(perHour, spent), description)
@@ -356,13 +356,13 @@ func (s *Store) LeaveSauna(ctx context.Context, userID int64, perHour Money) (id
 
 // Arrive notes that the user came to the event. It returns false when they already were there.
 func (s *Store) Arrive(ctx context.Context, userID int64) (bool, error) {
-	return s.notePresence(ctx, userID, "arrival", "Arrival", `UPDATE users SET arrival = now(), departure = NULL
+	return s.notePresence(ctx, userID, "arrival", "Příjezd", `UPDATE users SET arrival = now(), departure = NULL
 		WHERE id = $1 AND (arrival IS NULL OR departure IS NOT NULL)`)
 }
 
 // Depart notes that the user left the event. It returns false when they were not there.
 func (s *Store) Depart(ctx context.Context, userID int64) (bool, error) {
-	return s.notePresence(ctx, userID, "departure", "Departure", `UPDATE users SET departure = now()
+	return s.notePresence(ctx, userID, "departure", "Odjezd", `UPDATE users SET departure = now()
 		WHERE id = $1 AND arrival IS NOT NULL AND departure IS NULL`)
 }
 
@@ -385,7 +385,7 @@ func (s *Store) notePresence(ctx context.Context, userID int64, kind, name, upda
 
 func (s *Store) BookLunch(ctx context.Context, userID int64, l Lunch) error {
 	_, err := s.db.Exec(ctx, insertTransaction+`ON CONFLICT DO NOTHING`,
-		userID, "lunch_booking", l.ID, "Lunch booking", l.Name, false, 0)
+		userID, "lunch_booking", l.ID, "Přihláška na oběd", l.Name, false, 0)
 	return err
 }
 
@@ -453,7 +453,7 @@ func (s *Store) AddShared(ctx context.Context, payer *User, ref, name, descripti
 		if err != nil {
 			return err
 		}
-		note := "Paid by " + payer.Name
+		note := "Platí: " + payer.Name
 		if description != "" {
 			note += " · " + description
 		}

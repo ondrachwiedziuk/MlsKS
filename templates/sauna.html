@@ -3,16 +3,16 @@
 {{with .Data}}
 {{if .Since}}
 <section class="receipt">
-  <p>Inside since {{when .Since}}</p>
+  <p>Uvnitř od {{when .Since}}</p>
   <strong>{{.Spent}}</strong>
-  <p>{{money .SoFar}} so far, {{.Cap}} is the most you pay for</p>
+  <p>Zatím {{money .SoFar}}, zaplatíš nejvýš za {{.Cap}}</p>
 </section>
-<form method="post" action="/sauna/leave" class="actions"><button>Leave and pay</button></form>
-<p class="note">Or scan the exit code next to the sauna.</p>
+<form method="post" action="/sauna/leave" class="actions"><button>Odejít a zaplatit</button></form>
+<p class="note">Nebo naskenuj kód pro odchod vedle sauny.</p>
 {{else}}
-<p>{{money .PerHour}} per hour, counted from when you enter until you leave. You pay for {{.Cap}} at most.</p>
-<form method="post" action="/sauna/enter" class="actions"><button>Enter</button></form>
-<p class="note">Or scan the entry code next to the sauna.</p>
+<p>{{money .PerHour}} za hodinu, od vstupu do odchodu. Zaplatíš nejvýš za {{.Cap}}.</p>
+<form method="post" action="/sauna/enter" class="actions"><button>Vstoupit</button></form>
+<p class="note">Nebo naskenuj kód pro vstup vedle sauny.</p>
 {{end}}
 {{end}}
 {{end}}

@@ -31,7 +31,7 @@ func (a *App) adminUsers(w http.ResponseWriter, r *http.Request, u *User) error 
 			here++
 		}
 	}
-	return a.render(w, r, u, 200, "admin_users", "Users", struct {
+	return a.render(w, r, u, 200, "admin_users", "Uživatelé", struct {
 		Users []*User
 		Total Money
 		Here  int
@@ -43,13 +43,13 @@ func (a *App) adminTransactions(w http.ResponseWriter, r *http.Request, u *User)
 	if err != nil {
 		return err
 	}
-	return a.render(w, r, u, 200, "admin_transactions", "Transactions", d)
+	return a.render(w, r, u, 200, "admin_transactions", "Transakce", d)
 }
 
 type newUserData struct{ Name, Email, Password, Error string }
 
 func (a *App) adminNewUser(w http.ResponseWriter, r *http.Request, u *User) error {
-	return a.render(w, r, u, 200, "admin_new", "Create user", newUserData{Password: suggestPassword()})
+	return a.render(w, r, u, 200, "admin_new", "Nový uživatel", newUserData{Password: suggestPassword()})
 }
 
 func suggestPassword() string {
@@ -59,25 +59,26 @@ func suggestPassword() string {
 
 func (a *App) adminCreateUser(w http.ResponseWriter, r *http.Request, u *User) error {
 	d := newUserData{Name: r.PostFormValue("name"), Email: r.PostFormValue("email"), Password: r.PostFormValue("password")}
-	id, name, email, err := a.createUser(r, d.Password)
+	id, email, err := a.createUser(r, d.Password)
 	var ue userError
 	if errors.As(err, &ue) {
 		d.Error = ue.Error()
-		return a.render(w, r, u, http.StatusBadRequest, "admin_new", "Create user", d)
+		return a.render(w, r, u, http.StatusBadRequest, "admin_new", "Nový uživatel", d)
 	}
 	if err != nil {
 		return err
 	}
 	to := fmt.Sprintf("/admin/users/%d", id)
-	if err := a.mailPassword(r.Context(), "Your MlsKS account", name, email, d.Password); err != nil {
+	if err := a.mailPassword(r.Context(), "Tvůj účet v MlsKS", email, d.Password); err != nil {
 		log.Printf("mail to user %d: %v", id, err)
-		return a.redirectBad(w, r, to, "The account was created, but the email could not be sent. Set a new password below to try again.")
+		return a.redirectBad(w, r, to, "Účet je vytvořený, ale e-mail se nepodařilo odeslat. Zkus to znovu tím, že níže nastavíš nové heslo.")
 	}
-	return a.redirect(w, r, to, "Account created and the password sent to "+email+".")
+	return a.redirect(w, r, to, "Účet je vytvořený a heslo odeslané na "+email+".")
 }
 
-func (a *App) createUser(r *http.Request, password string) (id int64, name, email string, err error) {
-	if name, err = formText(r, "name", "The name", true); err != nil {
+func (a *App) createUser(r *http.Request, password string) (id int64, email string, err error) {
+	var name string
+	if name, err = formText(r, "name", "Jméno", true); err != nil {
 		return
 	}
 	if email, err = formEmail(r); err != nil {
@@ -134,7 +135,7 @@ func (a *App) adminSaveUser(w http.ResponseWriter, r *http.Request, u *User) err
 	if p.ID == u.ID && !p.IsAdmin {
 		page = "/"
 	}
-	return a.redirect(w, r, page, "Saved.")
+	return a.redirect(w, r, page, "Uloženo.")
 }
 
 func (a *App) adminPassword(w http.ResponseWriter, r *http.Request, u *User) error {
@@ -155,13 +156,13 @@ func (a *App) adminPassword(w http.ResponseWriter, r *http.Request, u *User) err
 		}
 	}
 	if r.PostFormValue("send") != "yes" {
-		return a.redirect(w, r, page, "Password changed.")
+		return a.redirect(w, r, page, "Heslo je změněné.")
 	}
-	if err := a.mailPassword(r.Context(), "Your new MlsKS password", p.Name, p.Email, password); err != nil {
+	if err := a.mailPassword(r.Context(), "Nové heslo do MlsKS", p.Email, password); err != nil {
 		log.Printf("mail to user %d: %v", p.ID, err)
-		return a.redirectBad(w, r, page, "The password was changed, but the email could not be sent.")
+		return a.redirectBad(w, r, page, "Heslo je změněné, ale e-mail se nepodařilo odeslat.")
 	}
-	return a.redirect(w, r, page, "Password changed and sent to "+p.Email+".")
+	return a.redirect(w, r, page, "Heslo je změněné a odeslané na "+p.Email+".")
 }
 
 func (a *App) adminTransaction(w http.ResponseWriter, r *http.Request, u *User) error {
@@ -174,30 +175,30 @@ func (a *App) adminTransaction(w http.ResponseWriter, r *http.Request, u *User) 
 		return a.redirectBad(w, r, page, capitalize(err.Error())+".")
 	}
 	if amount == 0 {
-		return a.redirectBad(w, r, page, "Enter an amount.")
+		return a.redirectBad(w, r, page, "Zadej částku.")
 	}
-	name, err := formText(r, "name", "The name", false)
+	name, err := formText(r, "name", "Název", false)
 	if err != nil {
 		return a.problem(w, r, page, err)
 	}
-	description, err := formText(r, "description", "The description", false)
+	description, err := formText(r, "description", "Popis", false)
 	if err != nil {
 		return a.problem(w, r, page, err)
 	}
-	fallback := "Payment received"
+	fallback := "Přijatá platba"
 	switch r.PostFormValue("direction") {
 	case "credit":
 	case "charge":
-		amount, fallback = -amount, "Charge"
+		amount, fallback = -amount, "Naúčtovaná částka"
 	default:
-		return a.redirectBad(w, r, page, "Choose whether to add or charge the amount.")
+		return a.redirectBad(w, r, page, "Vyber, jestli částku připsat, nebo naúčtovat.")
 	}
 	_, err = a.store.AddTransaction(r.Context(), Transaction{UserID: p.ID, Kind: "admin", Admin: true,
 		Name: cmp.Or(name, fallback), Description: description, Amount: amount})
 	if err != nil {
 		return err
 	}
-	return a.redirect(w, r, page, "Transaction added.")
+	return a.redirect(w, r, page, "Transakce je přidaná.")
 }
 
 func (a *App) adminRemoveUser(w http.ResponseWriter, r *http.Request, u *User) error {
@@ -206,14 +207,14 @@ func (a *App) adminRemoveUser(w http.ResponseWriter, r *http.Request, u *User) e
 		return err
 	}
 	if r.PostFormValue("sure") != "yes" {
-		return a.redirectBad(w, r, page, "Tick the box to confirm the removal.")
+		return a.redirectBad(w, r, page, "Odebrání potvrď zaškrtnutím políčka.")
 	}
 	if err := a.store.RemoveUser(r.Context(), p.ID); errors.Is(err, errLastAdmin) {
 		return a.redirectBad(w, r, page, capitalize(err.Error())+".")
 	} else if err != nil {
 		return err
 	}
-	return a.redirect(w, r, "/admin", p.Name+" was removed.")
+	return a.redirect(w, r, "/admin", "Účet je odebraný: "+p.Name+".")
 }
 
 // ---- QR codes to print ----
@@ -229,16 +230,16 @@ func (a *App) qrCodes() []qrCode {
 	c := a.catalog.Get()
 	price := func(m Money) string { return m.String() + " " + c.Currency }
 	codes := []qrCode{
-		{Title: "Arrival", Note: "Scan when you arrive", Path: "/qr/arrive"},
-		{Title: "Departure", Note: "Scan when you leave the event", Path: "/qr/depart"},
+		{Title: "Příjezd", Note: "Naskenuj, až dorazíš", Path: "/qr/arrive"},
+		{Title: "Odjezd", Note: "Naskenuj, až budeš odjíždět", Path: "/qr/depart"},
 	}
 	for _, it := range c.Bezinka {
 		codes = append(codes, qrCode{Title: it.Name, Note: price(it.Price), Path: "/qr/bezinka/" + url.PathEscape(it.Code)})
 	}
 	codes = append(codes,
-		qrCode{Title: "Sauna – enter", Note: price(c.SaunaPerHour) + " per hour", Path: "/qr/sauna/enter"},
-		qrCode{Title: "Sauna – leave", Note: "Scan when you leave", Path: "/qr/sauna/leave"},
-		qrCode{Title: "Lunch", Note: price(c.LunchPrice), Path: "/qr/lunch"})
+		qrCode{Title: "Sauna – vstup", Note: price(c.SaunaPerHour) + " za hodinu", Path: "/qr/sauna/enter"},
+		qrCode{Title: "Sauna – odchod", Note: "Naskenuj při odchodu", Path: "/qr/sauna/leave"},
+		qrCode{Title: "Oběd", Note: price(c.LunchPrice), Path: "/qr/lunch"})
 	for i := range codes {
 		codes[i].URL = a.link(codes[i].Path)
 	}
@@ -257,7 +258,7 @@ func (a *App) adminQR(w http.ResponseWriter, r *http.Request, u *User) error {
 	if err != nil {
 		log.Print(err)
 	}
-	return a.render(w, r, u, 200, "admin_qr", "QR codes", struct {
+	return a.render(w, r, u, 200, "admin_qr", "QR kódy", struct {
 		Codes    []qrCode
 		Printers []Printer
 		Broken   bool
@@ -290,7 +291,7 @@ func (a *App) adminPrint(w http.ResponseWriter, r *http.Request, u *User) error 
 	}
 	i := slices.IndexFunc(printers, func(p Printer) bool { return p.Name == name })
 	if i < 0 {
-		return a.redirectBad(w, r, "/admin/qr", "Choose a printer.")
+		return a.redirectBad(w, r, "/admin/qr", "Vyber tiskárnu.")
 	}
 	var labels []*image.Paletted
 	for _, c := range a.qrCodes() {
@@ -303,10 +304,10 @@ func (a *App) adminPrint(w http.ResponseWriter, r *http.Request, u *User) error 
 		}
 	}
 	if len(labels) == 0 {
-		return userError("This QR code does not exist any more.")
+		return userError("Tento QR kód už neexistuje.")
 	}
 	if !a.printing.TryLock() {
-		return a.redirectBad(w, r, page, "Another label is being printed. Try again in a moment.")
+		return a.redirectBad(w, r, page, "Právě se tiskne jiný štítek. Zkus to za chvíli.")
 	}
 	defer a.printing.Unlock()
 	// Printing takes longer than the time limit for ordinary pages.
@@ -319,9 +320,9 @@ func (a *App) adminPrint(w http.ResponseWriter, r *http.Request, u *User) error 
 	}
 	if err != nil {
 		log.Printf("printing on %s: %v", name, err)
-		return a.redirectBad(w, r, page, "Printing on "+name+" failed. The printer has to be on, near the computer where MlsKS runs, and paired with it.")
+		return a.redirectBad(w, r, page, "Tisk na "+name+" se nepovedl. Tiskárna musí být zapnutá, blízko počítače, na kterém MlsKS běží, a spárovaná s ním.")
 	}
-	return a.redirect(w, r, page, "Sent to "+name+".")
+	return a.redirect(w, r, page, "Odesláno na "+name+".")
 }
 
 // qrSVG draws the code as one path; the bitmap already has the quiet zone around it.
@@ -339,6 +340,6 @@ func qrSVG(text string) (template.HTML, error) {
 			}
 		}
 	}
-	return template.HTML(fmt.Sprintf(`<svg viewBox="0 0 %d %d" shape-rendering="crispEdges" role="img" aria-label="QR code"><path fill="#fff" d="M0 0h%[1]dv%[1]dH0z"/><path d="%[3]s"/></svg>`,
+	return template.HTML(fmt.Sprintf(`<svg viewBox="0 0 %d %d" shape-rendering="crispEdges" role="img" aria-label="QR kód"><path fill="#fff" d="M0 0h%[1]dv%[1]dH0z"/><path d="%[3]s"/></svg>`,
 		len(bitmap), len(bitmap), path.String())), nil
 }
