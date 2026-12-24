@@ -51,10 +51,8 @@
 
 {{define "removetx"}}
 <h2>Odebrat transakci</h2>
-<details><summary>Odebrat {{if .IsShared}}celou platbu všem{{else}}tuhle transakci{{end}}</summary>
 <form method="post" action="/admin/transactions/{{.ID}}/remove" class="stack">
   <p>Zůstatky se přepočítají. Nejde to vzít zpět.</p>
-  <button>Odebrat</button>
+  <button class="plain">{{if .IsShared}}Odebrat celou platbu všem{{else}}Odebrat transakci{{end}}</button>
 </form>
-</details>
 {{end}}

@@ -11,12 +11,10 @@
   <button>Uložit</button>
 </form>
 <h2>Odebrat návštěvu</h2>
-<details><summary>Tahle návštěva nebyla</summary>
 <form method="post" action="/sauna/visits/{{.ID}}/remove" class="stack">
   <p>Transakce zmizí a její část ceny se rozdělí mezi ostatní.</p>
-  <button>Odebrat návštěvu</button>
+  <button class="plain">Odebrat návštěvu</button>
 </form>
-</details>
-<p><a href="/sauna">Zpět na saunu</a></p>
+<p class="after"><a href="/sauna">Zpět na saunu</a></p>
 {{end}}
 {{end}}

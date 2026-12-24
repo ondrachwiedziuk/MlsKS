@@ -1,8 +1,8 @@
 {{define "heattime"}}
-<form method="post" action="/sauna/heat/time" class="stack">
+<form method="post" action="/sauna/heat/time" class="heattime">
   {{if .Heat}}<input type="hidden" name="heat" value="{{.Heat.ID}}">{{else}}<input type="hidden" name="visit" value="{{(index .Visits 0).ID}}">{{end}}
   <label>Sauna se zapnula <input name="start" type="datetime-local" value="{{minute .Start}}" required></label>
-  <button class="plain">Uložit čas zapnutí</button>
+  <button class="plain">Uložit</button>
 </form>
 {{end}}
 
@@ -19,7 +19,7 @@
     </li>
     {{end}}
   </ul>
-  {{if not .Asked}}<details><summary>{{if .Heat}}Opravit čas zapnutí{{else}}Doplnit čas zapnutí{{end}}</summary>{{template "heattime" .}}</details>{{end}}
+  {{if not .Asked}}{{template "heattime" .}}{{end}}
 </section>
 {{end}}
 
@@ -38,14 +38,12 @@
 <p>Kdo zapsal zapnutí: {{.Waiting.By}}.</p>
 {{else}}<p class="sauna-state"><b>Sauna je připravená.</b> Předehřívá se od {{clock .Waiting.Start}} ({{.WaitingFor}}). Kdo zapsal zapnutí: {{.Waiting.By}}.</p>{{end}}
 <form method="post" action="/sauna/enter" class="actions"><button{{if .Heating}} class="plain"{{end}}>Vstoupit</button></form>
-<details><summary>Opravit nebo zrušit zapnutí</summary>
-  <form method="post" action="/sauna/heat/time" class="stack">
-    <input type="hidden" name="heat" value="{{.Waiting.ID}}">
-    <label>Sauna se zapnula <input name="start" type="datetime-local" value="{{minute .Waiting.Start}}" required></label>
-    <button class="plain">Uložit čas zapnutí</button>
-  </form>
-  <form method="post" action="/sauna/heat/cancel" class="actions"><input type="hidden" name="heat" value="{{.Waiting.ID}}"><button class="plain">Zrušit zapnutí</button></form>
-</details>
+<form method="post" action="/sauna/heat/time" class="heattime">
+  <input type="hidden" name="heat" value="{{.Waiting.ID}}">
+  <label>Sauna se zapnula <input name="start" type="datetime-local" value="{{minute .Waiting.Start}}" required></label>
+  <button class="plain">Uložit</button>
+</form>
+<form method="post" action="/sauna/heat/cancel" class="actions"><input type="hidden" name="heat" value="{{.Waiting.ID}}"><button class="plain">Zrušit zapnutí</button></form>
 {{else if .Inside}}
 <p class="sauna-state">Uvnitř: {{range $i, $v := .Inside}}{{if $i}}, {{end}}<b>{{$v.Name}}</b>{{end}}</p>
 {{with .Heating}}{{template "preheating" .}}{{end}}

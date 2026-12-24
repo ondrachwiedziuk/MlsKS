@@ -178,6 +178,10 @@ legend { padding: 0; font-weight: 600; margin-bottom: 5px; }
 button.small { min-height: 40px; padding: 5px 14px; font-size: .92rem; }
 
 /* sauna */
+.heattime { display: flex; align-items: end; gap: 12px; margin-bottom: 14px; }
+.heattime label { flex: 1; min-width: 0; max-width: 300px; font-size: .92rem; }
+.notice .heattime { margin-bottom: 0; }
+.heattime input[type=datetime-local] { font-size: 1rem; }
 .preheating { margin: 16px 0; }
 .heating { padding: 14px 0 6px; border-top: 2px solid var(--edge); }
 .heating h3 + p { margin: 2px 0 10px; }

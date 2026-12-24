@@ -27,12 +27,10 @@
 {{if .Data.Balance}}
 <p>Tvůj zůstatek je {{money .Data.Balance}}. Nejdřív ho vyrovnej se správcem, potom můžeš účet odebrat.</p>
 {{else}}
-<details><summary>Odebrat můj účet</summary>
 <form method="post" action="/account/remove" class="stack">
   <p>Už se nebudeš moct přihlásit. Nejde to vzít zpět.</p>
   <label>Současné heslo <input name="current" type="password" required autocomplete="current-password"></label>
-  <button>Odebrat můj účet</button>
+  <button class="plain">Odebrat můj účet</button>
 </form>
-</details>
 {{end}}
 {{end}}
