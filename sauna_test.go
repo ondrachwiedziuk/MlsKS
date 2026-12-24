@@ -19,7 +19,7 @@ func at(minutes int) time.Time {
 
 func visit(user int64, from, to int) *Visit {
 	end := at(to)
-	return &Visit{ID: int64(from)*1000 + user, UserID: user, From: at(from), To: &end, PerHour: 10000, Assumed: 30}
+	return &Visit{ID: int64(from)*1000 + user, UserID: user, From: at(from), To: &end, PerHour: 10000, Assumed: 30, MaxBreak: 30}
 }
 
 func prices(s *Session) (p []Money) {
@@ -312,6 +312,121 @@ func TestSaunaForOthers(t *testing.T) {
 	e.balance(petr, -(9000 + 6000))
 }
 
+func TestSaunaContinues(t *testing.T) {
+	e := newEnv(t) // 60 Kč per hour
+	ctx := context.Background()
+	petr := e.addUser("Petr", false)
+	b := e.loggedIn("Petr")
+	visits := func(want int) []*Visit {
+		t.Helper()
+		sessions, _, err := e.store.Sauna(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var all []*Visit
+		for _, s := range sessions {
+			all = append(all, s.Visits...)
+		}
+		if len(all) != want {
+			t.Fatalf("%d visits, want %d", len(all), want)
+		}
+		return all
+	}
+	enter := func() string {
+		t.Helper()
+		_, _, page := b.post("/sauna/enter", "sure", "yes")
+		return page
+	}
+	enter()
+	e.ago(30 * time.Minute)
+	b.post("/sauna/leave")
+	e.about(petr, -(6000 + 3000)) // an hour of assumed preheating and 30 minutes inside
+	e.ago(14 * time.Minute)
+	if page := enter(); !strings.Contains(page, "Pokračuješ v předchozí návštěvě") {
+		t.Error(page)
+	}
+	e.balance(petr, 0) // paid again when leaving
+	e.ago(6 * time.Minute)
+	b.post("/sauna/leave")
+	visits(1)
+	e.about(petr, -(6000 + 5000)) // the 14 minutes outside count too
+
+	// after more than 15 minutes it is another visit and another heating
+	e.ago(16 * time.Minute)
+	enter()
+	e.ago(10 * time.Minute)
+	b.post("/sauna/leave")
+	visits(2)
+	sessions, _, _ := e.store.Sauna(ctx)
+	if len(sessions) != 2 {
+		t.Error("the sauna was off, but the heating goes on")
+	}
+
+	// turning the sauna on again means that it was off
+	if _, err := e.store.db.Exec(ctx, `INSERT INTO sauna_heats (turned_on) VALUES (now())`); err != nil {
+		t.Fatal(err)
+	}
+	e.ago(3 * time.Minute)
+	if page := enter(); strings.Contains(page, "Pokračuješ") {
+		t.Error("continued a visit from another heating")
+	}
+	all := visits(3)
+	if all[2].To != nil || all[1].To == nil {
+		t.Error("a wrong visit is open")
+	}
+
+	// whoever was sent out by the limit starts a new visit
+	e.ago(3*time.Hour + 5*time.Minute)
+	if page := enter(); strings.Contains(page, "Pokračuješ") {
+		t.Error("continued a visit that is too long")
+	}
+	visits(4)
+
+	// visits from before the change keep the break of 30 minutes, and so their prices
+	if _, err := e.store.db.Exec(ctx, `DELETE FROM sauna_heats; UPDATE sauna_visits SET max_break = 30`); err != nil {
+		t.Fatal(err)
+	}
+	if sessions, _, _ := e.store.Sauna(ctx); len(sessions[0].Visits) < 2 {
+		t.Error("an old heating was split")
+	}
+}
+
+func TestSaunaJoinedAfterBreak(t *testing.T) {
+	e := newEnv(t) // 60 Kč per hour
+	ctx := context.Background()
+	petr, eva := e.addUser("Petr", false), e.addUser("Eva", false)
+	p, v := e.loggedIn("Petr"), e.loggedIn("Eva")
+	p.post("/sauna/enter", "sure", "yes")
+	e.ago(30 * time.Minute)
+	p.post("/sauna/leave")
+	e.ago(10 * time.Minute)
+
+	// it is empty, but still counts as on
+	if _, _, page := v.get("/sauna"); !strings.Contains(page, "ještě teplá") || strings.Contains(page, "Zapínám saunu") {
+		t.Error(page)
+	}
+	if _, _, page := v.get("/qr/sauna/heat"); !strings.Contains(page, "stačí vstoupit") {
+		t.Error("turned on a sauna that is on")
+	}
+	if path, _, page := v.get("/qr/sauna/enter"); path != "/sauna" || !strings.Contains(page, "Užij si saunu") {
+		t.Error("a warning before a hot sauna:", path)
+	}
+	e.ago(20 * time.Minute)
+	v.post("/sauna/leave")
+	sessions, _, _ := e.store.Sauna(ctx)
+	if len(sessions) != 1 || sessions[0].People != 2 {
+		t.Fatal("Eva did not join the heating:", len(sessions))
+	}
+	// an hour of preheating and the 10 empty minutes are divided by two
+	e.about(petr, -(3500 + 3000))
+	e.about(eva, -(3500 + 2000))
+
+	e.ago(16 * time.Minute)
+	if _, _, page := v.get("/qr/sauna/heat"); !strings.Contains(page, "Sauna se předehřívá") {
+		t.Error("cannot turn it on after the break", page)
+	}
+}
+
 func TestSaunaEnterWarning(t *testing.T) {
 	e := newEnv(t)
 	ctx := context.Background()
@@ -396,7 +511,7 @@ func TestSaunaUnderConcurrency(t *testing.T) {
 			if _, err := e.store.AddShared(ctx, payer, fmt.Sprint(i), "x", "", []Share{{a, 100}, {b, 100}}); err != nil {
 				t.Error(err)
 			}
-			if err := e.store.EnterSauna(ctx, a, 6000); err != nil && !errors.Is(err, errInside) {
+			if _, err := e.store.EnterSauna(ctx, a, 6000); err != nil && !errors.Is(err, errInside) {
 				t.Error(err)
 			}
 			if _, err := e.store.LeaveSauna(ctx, a); err != nil && !errors.Is(err, errNotFound) {

@@ -23,7 +23,7 @@ import (
 // turned the sauna on, so correcting either of them later corrects all the prices.
 const (
 	saunaCap   = 3 * time.Hour    // the longest visit; whoever forgets to leave is gone by then
-	saunaBreak = 30 * time.Minute // empty for longer means that the sauna was off
+	saunaBreak = 15 * time.Minute // empty for longer means that the sauna was off; who returns sooner continues their visit
 	minPreheat = time.Hour        // people are warned before this; also assumed when nobody noted turning it on
 	maxPreheat = 2 * time.Hour    // nobody came for longer: that heating is forgotten
 )
@@ -37,6 +37,7 @@ type Visit struct {
 	Capped        bool       // ended by saunaCap
 	PerHour       Money
 	Assumed       int   // minutes of preheating, when nobody noted it
+	MaxBreak      int   // minutes; saunaBreak at the time of the visit
 	EnteredBy     int64 // who noted the visit
 	EnteredByName string
 
@@ -99,7 +100,7 @@ func saunaSessions(visits []*Visit, heats []*Heat, now time.Time) (sessions []*S
 		// Turning it on while people are inside means nothing.
 		fresh := heat != nil && v.From.Sub(heat.Start) <= maxPreheat &&
 			(s == nil || heat != s.Heat && !heat.Start.Before(s.End))
-		if fresh || s == nil || v.From.Sub(s.End) > saunaBreak {
+		if fresh || s == nil || v.From.Sub(s.End) > time.Duration(v.MaxBreak)*time.Minute {
 			previous := s
 			s = &Session{First: v.From, End: v.From}
 			if fresh {
@@ -250,13 +251,13 @@ type querier interface {
 }
 
 func loadSauna(ctx context.Context, q querier, now time.Time) ([]*Session, *Heat, error) {
-	rows, _ := q.Query(ctx, `SELECT t.id, t.user_id, u.name, v.came, v.gone, v.capped, v.per_hour, v.assumed_preheat,
+	rows, _ := q.Query(ctx, `SELECT t.id, t.user_id, u.name, v.came, v.gone, v.capped, v.per_hour, v.assumed_preheat, v.max_break,
 			coalesce(v.entered_by, 0), coalesce(e.name, ''), t.kind, t.description, t.amount
 		FROM sauna_visits v JOIN transactions t ON t.id = v.transaction_id JOIN users u ON u.id = t.user_id
 		LEFT JOIN users e ON e.id = v.entered_by ORDER BY v.came, t.id`)
 	visits, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (*Visit, error) {
 		var v Visit
-		err := row.Scan(&v.ID, &v.UserID, &v.Name, &v.From, &v.To, &v.Capped, &v.PerHour, &v.Assumed,
+		err := row.Scan(&v.ID, &v.UserID, &v.Name, &v.From, &v.To, &v.Capped, &v.PerHour, &v.Assumed, &v.MaxBreak,
 			&v.EnteredBy, &v.EnteredByName, &v.kind, &v.description, &v.amount)
 		return &v, err
 	})
@@ -368,19 +369,35 @@ func addVisit(ctx context.Context, tx pgx.Tx, userID, by int64, from time.Time, 
 	if err != nil {
 		return err
 	}
-	_, err = tx.Exec(ctx, `INSERT INTO sauna_visits (transaction_id, came, gone, per_hour, assumed_preheat, entered_by)
-		VALUES ($1, $2, $3, $4, $5, $6)`, id, from, to, perHour, int(minPreheat.Minutes()), by)
+	_, err = tx.Exec(ctx, `INSERT INTO sauna_visits (transaction_id, came, gone, per_hour, assumed_preheat, max_break, entered_by)
+		VALUES ($1, $2, $3, $4, $5, $6, $7)`, id, from, to, perHour, int(minPreheat.Minutes()), int(saunaBreak.Minutes()), by)
 	return err
 }
 
-// EnterSauna returns errInside when the user has not left yet.
-func (s *Store) EnterSauna(ctx context.Context, userID int64, perHour Money) error {
-	return s.changeSauna(ctx, func(tx pgx.Tx, now time.Time) error {
+// EnterSauna starts a visit. Whoever left only a short while ago continues the previous one,
+// as if they had not left. It returns errInside when the user has not left yet.
+func (s *Store) EnterSauna(ctx context.Context, userID int64, perHour Money) (continued bool, err error) {
+	err = s.changeSauna(ctx, func(tx pgx.Tx, now time.Time) error {
 		if err := closeForgotten(ctx, tx, now); err != nil {
 			return err
 		}
-		return addVisit(ctx, tx, userID, userID, now, nil, perHour)
+		var last int64
+		err := tx.QueryRow(ctx, `SELECT v.transaction_id FROM sauna_visits v JOIN transactions t ON t.id = v.transaction_id
+			WHERE t.user_id = $1 AND v.gone >= $2 AND v.came > $3 AND NOT v.capped
+				AND NOT EXISTS (SELECT 1 FROM transactions WHERE user_id = $1 AND kind = 'sauna_open')
+				AND NOT EXISTS (SELECT 1 FROM sauna_heats h WHERE h.turned_on >= v.gone)
+			ORDER BY v.gone DESC LIMIT 1`, userID, now.Add(-saunaBreak), now.Add(-saunaCap)).Scan(&last)
+		if errors.Is(err, errNotFound) {
+			return addVisit(ctx, tx, userID, userID, now, nil, perHour)
+		}
+		if err != nil {
+			return err
+		}
+		continued = true
+		_, err = tx.Exec(ctx, `UPDATE sauna_visits SET gone = NULL WHERE transaction_id = $1`, last)
+		return err
 	})
+	return
 }
 
 // LeaveSauna returns the transaction, or errNotFound when the user is not inside.
@@ -517,6 +534,12 @@ func (s *Store) TurnOn(ctx context.Context, userID int64) error {
 				if v.To == nil {
 					return userError("Sauna už běží, je v ní " + v.Name + ".")
 				}
+			}
+		}
+		// For a while after the last one left it is as if it had not been turned off.
+		if len(sessions) > 0 {
+			if until := sessions[len(sessions)-1].End.Add(saunaBreak); !now.After(until) {
+				return userError("Sauna je ještě teplá, do " + until.Local().Format("15:04") + " stačí vstoupit.")
 			}
 		}
 		_, err = tx.Exec(ctx, `INSERT INTO sauna_heats (turned_on, turned_on_by) VALUES ($1, $2)`, now, userID)

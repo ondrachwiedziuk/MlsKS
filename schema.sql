@@ -50,6 +50,8 @@ CREATE TABLE IF NOT EXISTS sauna_visits (
 -- Minutes of preheating to assume when nobody noted it. Visits from before this column keep the 30
 -- minutes they were charged for.
 ALTER TABLE sauna_visits ADD COLUMN IF NOT EXISTS assumed_preheat INTEGER NOT NULL DEFAULT 30;
+-- After how many empty minutes the visit starts another heating. It was 30 before this column.
+ALTER TABLE sauna_visits ADD COLUMN IF NOT EXISTS max_break INTEGER NOT NULL DEFAULT 30;
 
 -- When somebody turned the sauna on.
 CREATE TABLE IF NOT EXISTS sauna_heats (

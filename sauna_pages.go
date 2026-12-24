@@ -145,12 +145,15 @@ func (a *App) saunaEnter(w http.ResponseWriter, r *http.Request, u *User) error 
 	if err != nil {
 		return err
 	}
-	err = a.store.EnterSauna(r.Context(), u.ID, price)
+	continued, err := a.store.EnterSauna(r.Context(), u.ID, price)
 	if errors.Is(err, errInside) {
 		return a.redirectBad(w, r, "/sauna", "V sauně už jsi.")
 	}
 	if err != nil {
 		return err
+	}
+	if continued {
+		return a.redirect(w, r, "/sauna", "Pokračuješ v předchozí návštěvě. Při odchodu naskenuj kód pro odchod.")
 	}
 	return a.redirect(w, r, "/sauna", "Užij si saunu. Při odchodu naskenuj kód pro odchod.")
 }

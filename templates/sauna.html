@@ -53,10 +53,7 @@
 {{else}}
 {{if .WarmUntil}}
 <p class="sauna-state">Sauna je prázdná, ale ještě teplá. Kdo přijde do <b>{{clock .WarmUntil}}</b>, naváže na poslední topení.</p>
-<div class="actions">
-  <form method="post" action="/sauna/enter"><button>Vstoupit</button></form>
-  <form method="post" action="/sauna/heat"><button class="plain">Zapínám saunu</button></form>
-</div>
+<form method="post" action="/sauna/enter" class="actions"><button>Vstoupit</button></form>
 {{else}}
 <p class="sauna-state">Sauna je vypnutá.</p>
 <div class="actions">

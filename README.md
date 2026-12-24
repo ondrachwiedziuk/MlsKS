@@ -204,7 +204,8 @@ on dark backgrounds too; in `favicon.svg` the outline is thicker, because icons 
     first entry. If nobody noted it, 1 hour is assumed and the page asks for the real time.
   - Preheating should take at least 1 hour. Until then the page shows when it will be ready, and entering, also with the
     QR code, shows a warning that has to be confirmed.
-  - The sauna counts as off after 30 empty minutes. Whoever forgets to leave is charged for 3 hours.
+  - The sauna counts as off after 15 empty minutes. Whoever returns within 15 minutes continues their
+    previous visit, as if they had not left. Whoever forgets to leave is charged for 3 hours.
   - **Zapsat návštěvu** notes a visit for several people at once. It counts immediately; they, the
     person who wrote it, and admins can change or remove it at any time.
   - Every change recalculates the prices of everyone in the same heating. If nobody comes after
