@@ -213,6 +213,18 @@ func formAmount(r *http.Request) (Money, error) {
 	return 0, userError("Vyber, jestli částku připsat, nebo naúčtovat.")
 }
 
+func (a *App) adminReset(w http.ResponseWriter, r *http.Request, u *User) error {
+	if !u.CheckPassword(r.PostFormValue("current")) {
+		return a.redirectBad(w, r, "/admin/transactions", "Heslo není správné. Nic se nesmazalo.")
+	}
+	n, err := a.store.Reset(r.Context())
+	if err != nil {
+		return err
+	}
+	log.Printf("admin %d reset the app and deleted all %d transactions", u.ID, n)
+	return a.redirect(w, r, "/admin/transactions", fmt.Sprintf("Aplikace je vyresetovaná. Počet smazaných transakcí: %d.", n))
+}
+
 // ---- corrections of transactions ----
 
 // editedTransaction loads the transaction. For a shared payment it is always the payer's part.

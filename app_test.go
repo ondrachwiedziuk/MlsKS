@@ -19,6 +19,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"golang.org/x/crypto/bcrypt"
@@ -827,6 +828,76 @@ func TestPrintLabel(t *testing.T) {
 	if _, _, page := admin.post("/admin/qr/print", "printer", "OFFICE", "code", "/qr/lunch"); !strings.Contains(page, "se nepovedl") {
 		t.Error(page)
 	}
+}
+
+func TestReset(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	petr, eva := e.addUser("Petr", false), e.addUser("Eva", false)
+	e.addUser("Boss", true)
+	p, v, admin := e.loggedIn("Petr"), e.loggedIn("Eva"), e.loggedIn("Boss")
+	fill := func() {
+		t.Helper()
+		p.get("/qr/bezinka/03")
+		p.post("/arrive")
+		p.post("/lunch/book", "id", "open")
+		p.post("/orders", "name", "Mléko")
+		p.post("/orders", "name", "Chleba")
+		open, _, _ := e.store.Orders(ctx)
+		if _, err := e.store.BuyOrders(ctx, &User{ID: eva, Name: "Eva"}, []Purchase{{open[0].ID, 2000}}); err != nil {
+			t.Fatal(err)
+		}
+		v.post("/sauna/enter", "sure", "yes")
+		e.ago(30 * time.Minute)
+		v.post("/sauna/leave")
+		e.ago(time.Hour)
+		p.post("/sauna/heat")
+	}
+	count := func(want int) {
+		t.Helper()
+		txs, err := e.store.Transactions(ctx, 0, 0, 100)
+		if err != nil || len(txs) != want {
+			t.Errorf("%d transactions, want %d (%v)", len(txs), want, err)
+		}
+	}
+	fill()
+	count(6)
+	if _, status, _ := p.post("/admin/reset", "current", testPassword); status != 404 {
+		t.Error("a user reset the app:", status)
+	}
+	for _, wrong := range []string{"", "wrong"} {
+		if _, _, page := admin.post("/admin/reset", "current", wrong); !strings.Contains(page, "Nic se nesmazalo") {
+			t.Error(page)
+		}
+	}
+	count(6)
+
+	if _, _, page := admin.post("/admin/reset", "current", testPassword); !strings.Contains(page, "Počet smazaných transakcí: 6.") {
+		t.Error(page)
+	}
+	count(0)
+	e.balance(petr, 0)
+	e.balance(eva, 0)
+	sessions, waiting, err := e.store.Sauna(ctx)
+	if err != nil || len(sessions) != 0 || waiting != nil {
+		t.Error("the sauna was not reset:", sessions, waiting, err)
+	}
+	if bookings, _ := e.store.Bookings(ctx); len(bookings) != 0 {
+		t.Error(bookings)
+	}
+	if u, _ := e.store.User(ctx, petr); u.Here() {
+		t.Error("the arrival stayed")
+	}
+	open, bought, _ := e.store.Orders(ctx)
+	lunches, _ := e.store.Lunches(ctx)
+	items, _ := e.store.Items(ctx, "mlsnik")
+	if len(open) != 0 || len(bought) != 0 || len(lunches) != 2 || len(items) != 1 {
+		t.Error("deleted too much or too little:", open, bought, lunches, items)
+	}
+
+	// everything works afterwards
+	p.get("/qr/bezinka/03")
+	e.balance(petr, -1200)
 }
 
 func TestMailFailureIsExplained(t *testing.T) {

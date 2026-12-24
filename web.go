@@ -146,6 +146,7 @@ func (a *App) routes() http.Handler {
 	mux.HandleFunc("POST /admin/mlsnik/lunch", a.admin(a.adminLunchPrice))
 	mux.HandleFunc("POST /admin/mlsnik/sauna", a.admin(a.adminSaunaPrice))
 	mux.HandleFunc("GET /admin/transactions", a.admin(a.adminTransactions))
+	mux.HandleFunc("POST /admin/reset", a.admin(a.adminReset))
 	mux.HandleFunc("GET /admin/transactions/{id}", a.admin(a.adminEditTransaction))
 	mux.HandleFunc("POST /admin/transactions/{id}", a.admin(a.adminSaveTransaction))
 	mux.HandleFunc("POST /admin/transactions/{id}/remove", a.admin(a.adminRemoveTransaction))

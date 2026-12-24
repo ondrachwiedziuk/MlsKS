@@ -427,6 +427,30 @@ func (s *Store) SaveShared(ctx context.Context, paid Transaction, shares []Share
 	})
 }
 
+// Reset deletes all transactions, everything that belongs to them and the shopping list, for
+// example after trying the app out. Accounts, prices and lunches stay.
+func (s *Store) Reset(ctx context.Context) (deleted int64, err error) {
+	// changeSauna locks the sauna and all users, so nothing can be charged meanwhile.
+	err = s.changeSauna(ctx, func(tx pgx.Tx, _ time.Time) error {
+		tag, err := tx.Exec(ctx, `DELETE FROM transactions`) // with sauna visits; the trigger clears the balances
+		if err != nil {
+			return err
+		}
+		deleted = tag.RowsAffected()
+		for _, sql := range []string{
+			`DELETE FROM sauna_heats`,
+			`DELETE FROM orders`,
+			`UPDATE users SET arrival = NULL, departure = NULL WHERE arrival IS NOT NULL OR departure IS NOT NULL`,
+		} {
+			if _, err := tx.Exec(ctx, sql); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	return
+}
+
 // RemoveShared deletes everyone's part of a shared payment.
 func (s *Store) RemoveShared(ctx context.Context, ref string) error {
 	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error { return removeShared(ctx, tx, ref) })

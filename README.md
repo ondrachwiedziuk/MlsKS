@@ -219,6 +219,9 @@ on dark backgrounds too; in `favicon.svg` the outline is thicker, because icons 
   an admin can delete it. Whoever buys something ticks it and fills in the price: they get it credited
   and the author is charged, like for a split payment. It can be put back on the list for 10 minutes, later by
   an admin. Undoing or removing the payment puts it back as well.
+- **Reset**: an admin can delete all transactions at the bottom of **Admin → Transakce**, for example after
+  trying the app out. It also deletes sauna heatings, lunch bookings, the shopping list and arrivals. Accounts,
+  prices and lunches stay. It cannot be undone, so make a backup first.
 - **Dark mode** follows the device. **Účet → Vzhled** changes it for the current device.
 - **Removed users** cannot log in and disappear from lists, but their transactions stay.
   People can remove their own account only with a zero balance.
