@@ -829,6 +829,25 @@ func TestPrintLabel(t *testing.T) {
 	}
 }
 
+func TestMailFailureIsExplained(t *testing.T) {
+	e := newEnv(t)
+	e.addUser("Boss", true)
+	id := e.addUser("Petr", false)
+	e.app.mail = &Mailer{host: "127.0.0.1", port: 1, user: "robot", password: "tajne", from: "robot@example.org"}
+	admin := e.loggedIn("Boss")
+	_, _, created := admin.post("/admin/users/new", "name", "Eva", "email", "eva@example.org", "password", "long enough")
+	_, _, changed := admin.post(fmt.Sprintf("/admin/users/%d/password", id), "password", "long enough", "send", "yes")
+	for _, page := range []string{created, changed} {
+		if !strings.Contains(page, "Důvod: ") || !strings.Contains(page, "refused") || !strings.Contains(page, "server 127.0.0.1, port 1, odesílatel robot@example.org") {
+			t.Error("the reason is missing:", page)
+		}
+	}
+	long := e.app.mail.explain(errors.New("535 tajne\r\n" + strings.Repeat("ě", 5000)))
+	if strings.Contains(long, "tajne") || strings.Contains(long, "\n") || len(long) > 1500 {
+		t.Error(long)
+	}
+}
+
 func TestWelcomeMail(t *testing.T) {
 	e := newEnv(t)
 	body, err := e.app.welcomeMail(context.Background(), "Jiří <O'Hara>", "jiri@example.org", "abcd-efgh")

@@ -73,6 +73,19 @@ func (m *Mailer) Send(ctx context.Context, to, subject, body string) error {
 	return client.DialAndSendWithContext(ctx, msg)
 }
 
+// explain describes a failure to an admin, who may have no access to the log.
+func (m *Mailer) explain(err error) string {
+	reason := []rune(strings.Join(strings.Fields(err.Error()), " "))
+	if len(reason) > 500 { // it travels in a cookie
+		reason = append(reason[:500], '…')
+	}
+	s := fmt.Sprintf(" Důvod: %s (server %s, port %d, odesílatel %s)", string(reason), m.host, m.port, m.from)
+	if m.password != "" {
+		s = strings.ReplaceAll(s, m.password, "***")
+	}
+	return s
+}
+
 func (m *Mailer) message(to, subject, body string) (*mail.Msg, error) {
 	msg := mail.NewMsg()
 	if err := msg.From(m.from); err != nil {

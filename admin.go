@@ -73,7 +73,7 @@ func (a *App) adminCreateUser(w http.ResponseWriter, r *http.Request, u *User) e
 	to := fmt.Sprintf("/admin/users/%d", id)
 	if err := a.mailWelcome(r.Context(), name, email, d.Password); err != nil {
 		log.Printf("mail to user %d: %v", id, err)
-		return a.redirectBad(w, r, to, "Účet je vytvořený, ale e-mail se nepodařilo odeslat. Zkus to znovu tím, že níže nastavíš nové heslo.")
+		return a.redirectBad(w, r, to, "Účet je vytvořený, ale e-mail se nepodařilo odeslat. Zkus to znovu tím, že níže nastavíš nové heslo."+a.mail.explain(err))
 	}
 	return a.redirect(w, r, to, "Účet je vytvořený a heslo odeslané na "+email+".")
 }
@@ -161,7 +161,7 @@ func (a *App) adminPassword(w http.ResponseWriter, r *http.Request, u *User) err
 	}
 	if err := a.mailPassword(r.Context(), "Nové heslo do MlsKS", p.Email, password); err != nil {
 		log.Printf("mail to user %d: %v", p.ID, err)
-		return a.redirectBad(w, r, page, "Heslo je změněné, ale e-mail se nepodařilo odeslat.")
+		return a.redirectBad(w, r, page, "Heslo je změněné, ale e-mail se nepodařilo odeslat."+a.mail.explain(err))
 	}
 	return a.redirect(w, r, page, "Heslo je změněné a odeslané na "+p.Email+".")
 }
