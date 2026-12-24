@@ -1,11 +1,13 @@
 {{define "content"}}
 {{template "adminnav" "/admin/mlsnik"}}
 <h1>Mlsník</h1>
-{{with .Data}}
 <div class="items">
+{{range .Data.Lists}}
+{{$drinks := eq .Kind "bezinka"}}
+{{if $drinks}}<h2>Nápoje</h2>{{end}}
 {{with .Error}}<p class="flash bad" role="alert">{{.}}</p>{{end}}
 {{if .Rows}}
-<form method="post" action="/admin/mlsnik">
+<form method="post" action="{{.Action}}">
   {{range .Rows}}
   <div class="item">
     <label>Název <input type="text" name="name_{{.Code}}" value="{{.Name}}" maxlength="200" autocomplete="off"></label>
@@ -15,25 +17,25 @@
   {{end}}
   <div class="actions"><button>Uložit změny</button></div>
 </form>
-<p class="note">Změny platí hned. Dřívější nákupy zůstanou, jak byly.</p>
-{{else}}<p class="empty">V Mlsníku teď nic není.</p>{{end}}
+{{else}}<p class="empty">{{if $drinks}}Zatím tu není žádný nápoj.{{else}}V Mlsníku teď nic není.{{end}}</p>{{end}}
 
-<h2>Přidat položku</h2>
+<h3>{{if $drinks}}Přidat nápoj{{else}}Přidat položku{{end}}</h3>
 {{with .NewError}}<p class="flash bad" role="alert">{{.}}</p>{{end}}
-<form method="post" action="/admin/mlsnik/new">
+<form method="post" action="{{.Action}}/new">
   <div class="item">
     <label>Název <input type="text" name="name" value="{{.New.Name}}" required maxlength="200" autocomplete="off"></label>
     <label>Cena <input type="text" name="price" value="{{.New.Price}}" required inputmode="decimal" autocomplete="off"></label>
   </div>
   <div class="actions"><button>Přidat</button></div>
 </form>
+{{end}}
+<p class="note">Změny platí hned. Dřívější nákupy zůstanou, jak byly.</p>
 
 <h2>Sauna</h2>
 <form method="post" action="/admin/mlsnik/sauna" class="price">
-  <label>Cena za hodinu, pro všechny dohromady <input type="text" name="price" value="{{.Sauna}}" required inputmode="decimal" autocomplete="off"></label>
+  <label>Cena za hodinu, pro všechny dohromady <input type="text" name="price" value="{{.Data.Sauna}}" required inputmode="decimal" autocomplete="off"></label>
   <button>Uložit cenu</button>
 </form>
 <p class="note">Nová cena platí pro další topení. To, které už běží, a všechna minulá se počítají za původní cenu.</p>
 </div>
-{{end}}
 {{end}}

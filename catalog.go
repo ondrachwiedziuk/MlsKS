@@ -20,25 +20,10 @@ type Item struct {
 // Catalog is the content of prices.json.
 type Catalog struct {
 	Currency     string `json:"currency"`
-	Mlsnik       []Item `json:"mlsnik"` // only for the first start, see mlsnik.go
-	Bezinka      []Item `json:"bezinka"`
+	Mlsnik       []Item `json:"mlsnik"`         // only for the first start, see mlsnik.go
+	Bezinka      []Item `json:"bezinka"`        // the same
 	SaunaPerHour Money  `json:"sauna_per_hour"` // only for the first start, see prices.go
 	LunchPrice   Money  `json:"lunch"`          // only for the first start, see prices.go
-}
-
-// Item finds a drink; kind is also the kind of the resulting transaction.
-func (c *Catalog) Item(kind, code string) (Item, bool) {
-	var items []Item
-	switch kind {
-	case "bezinka":
-		items = c.Bezinka
-	}
-	for _, it := range items {
-		if it.Code == code {
-			return it, true
-		}
-	}
-	return Item{}, false
 }
 
 func readJSON(path string, v any) error {

@@ -121,7 +121,10 @@ func newEnv(t *testing.T) *env {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := store.ImportMlsnik(ctx, catalog.Get().Mlsnik); err != nil {
+	if err := store.ImportItems(ctx, "mlsnik", catalog.Get().Mlsnik); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.ImportItems(ctx, "bezinka", catalog.Get().Bezinka); err != nil {
 		t.Fatal(err)
 	}
 	if err := store.ImportLunches(ctx, e.dir); err != nil {
@@ -271,18 +274,88 @@ func TestScanGuards(t *testing.T) {
 	e.balance(id, -9000)
 }
 
-func TestPriceReload(t *testing.T) {
+func TestCurrencyReload(t *testing.T) {
 	e := newEnv(t)
-	id := e.addUser("Petr", false)
+	e.addUser("Petr", false)
 	b := e.loggedIn("Petr")
-	b.post("/buy/bezinka", "item", "03")
-	e.balance(id, -1200)
-	e.write("prices.json", `{"bezinka":[{"code":"03","name":"Bezinka","price":17.5}],"sauna_per_hour":60,"lunch":90}`)
-	b.post("/buy/bezinka", "item", "03")
-	e.balance(id, -2950)
+	shows := func(price string) {
+		t.Helper()
+		if _, _, page := b.get("/mlsnik"); !strings.Contains(page, price) {
+			t.Errorf("no %q in %s", price, page)
+		}
+	}
+	shows("12\u00a0Kč")
+	e.write("prices.json", `{"currency":"Eur","bezinka":[{"code":"03","name":"Bezinka","price":99}]}`)
+	shows("12\u00a0Eur") // the prices are in the database
 	e.write("prices.json", `{broken`)
-	b.post("/buy/bezinka", "item", "03")
-	e.balance(id, -4700)
+	shows("12\u00a0Eur")
+}
+
+func TestDrinks(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	id := e.addUser("Petr", false)
+	e.addUser("Boss", true)
+	user, admin := e.loggedIn("Petr"), e.loggedIn("Boss")
+	for _, path := range []string{drinksAction, drinksAction + "/new"} {
+		if _, status, _ := user.post(path, "name", "Zdarma", "price", "1", "name_03", "Bezinka", "price_03", "1"); status != 404 {
+			t.Error("a user edited drinks:", status)
+		}
+	}
+	if _, _, page := admin.post(drinksAction+"/new", "name", "Kofola 0,5 L", "price", "25"); !strings.Contains(page, "Přidáno: Kofola 0,5 L") {
+		t.Error(page)
+	}
+	drinks, err := e.store.Items(ctx, "bezinka")
+	if err != nil || len(drinks) != 2 || drinks[0].Code != "03" || drinks[1].Name != "Kofola 0,5 L" {
+		t.Fatal(drinks, err)
+	}
+	kofola := "/qr/bezinka/" + drinks[1].Code
+	if _, _, page := admin.get("/admin/qr"); !strings.Contains(page, "http://mlsks.test"+kofola) || !strings.Contains(page, "25 Kč") {
+		t.Error("no QR code for the new drink")
+	}
+	if _, _, page := user.get("/mlsnik"); !strings.Contains(page, "Kofola 0,5 L") {
+		t.Error("the new drink is not on offer")
+	}
+	user.get(kofola)
+	e.balance(id, -2500)
+
+	// the order is that of adding, also with ten and more items
+	for i := range 12 {
+		if err := e.store.AddItem(ctx, "mlsnik", Item{Name: fmt.Sprint("Věc ", i), Price: 100}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if items, _ := e.store.Items(ctx, "mlsnik"); len(items) != 13 || items[0].Name != "Tatranka" || items[1].Name != "Věc 0" || items[12].Name != "Věc 11" {
+		t.Error("wrong order:", items)
+	}
+
+	// an edit keeps the printed codes working, with the new price
+	if _, _, page := admin.post(drinksAction, "name_03", "Bezinka malá", "price_03", "13"); !strings.Contains(page, "vytiskni znovu") {
+		t.Error(page)
+	}
+	user.get("/qr/bezinka/03")
+	e.balance(id, -3800)
+	if _, status, page := admin.post(drinksAction, "name_03", "Kofola 0,5 L", "price_03", "77"); status != 400 || !strings.Contains(page, `value="77"`) || !strings.Contains(page, `value="Tatranka"`) {
+		t.Error("two drinks with one name, or a list got lost:", status)
+	}
+	// Mlsník may have an item with the same name, and the forms do not mix the lists
+	admin.post("/admin/mlsnik/new", "name", "Bezinka malá", "price", "5")
+	admin.post("/admin/mlsnik", "name_03", "X", "price_03", "1", "remove_03", "yes")
+	if drinks, _ := e.store.Items(ctx, "bezinka"); len(drinks) != 2 || drinks[0].Price != 1300 {
+		t.Error(drinks)
+	}
+
+	admin.post(drinksAction, "name_03", "", "remove_03", "yes")
+	if _, status, page := user.get("/qr/bezinka/03"); status != 400 || !strings.Contains(page, "už není v nabídce") {
+		t.Error("bought a removed drink:", status)
+	}
+	e.balance(id, -3800)
+	if err := e.store.ImportItems(ctx, "bezinka", []Item{{Code: "03", Name: "Zpátky", Price: 100}}); err != nil {
+		t.Error(err)
+	}
+	if drinks, _ := e.store.Items(ctx, "bezinka"); len(drinks) != 1 {
+		t.Error("imported again", drinks)
+	}
 }
 
 func TestMlsnik(t *testing.T) {
@@ -293,7 +366,7 @@ func TestMlsnik(t *testing.T) {
 	user, admin := e.loggedIn("Petr"), e.loggedIn("Boss")
 	code := func(name string) string {
 		t.Helper()
-		items, err := e.store.MlsnikItems(ctx)
+		items, err := e.store.Items(ctx, "mlsnik")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -347,7 +420,7 @@ func TestMlsnik(t *testing.T) {
 		t.Error("bought a removed item:", status)
 	}
 	e.balance(id, -1500)
-	if err := e.store.ImportMlsnik(ctx, []Item{{Name: "Zpátky", Price: 100}}); err != nil || code("Zpátky") != "" {
+	if err := e.store.ImportItems(ctx, "mlsnik", []Item{{Name: "Zpátky", Price: 100}}); err != nil || code("Zpátky") != "" {
 		t.Error("imported again", err)
 	}
 	if _, status, _ := user.get("/buy/mlsnik?item=x"); status != 404 {

@@ -409,7 +409,11 @@ func (a *App) qrCodes(ctx context.Context) ([]qrCode, error) {
 		{Title: "Příjezd", Note: "Naskenuj, až dorazíš", Path: "/qr/arrive"},
 		{Title: "Odjezd", Note: "Naskenuj, až budeš odjíždět", Path: "/qr/depart"},
 	}
-	for _, it := range c.Bezinka {
+	drinks, err := a.store.Items(ctx, "bezinka")
+	if err != nil {
+		return nil, err
+	}
+	for _, it := range drinks {
 		codes = append(codes, qrCode{Title: it.Name, Note: price(it.Price), Path: "/qr/bezinka/" + url.PathEscape(it.Code)})
 	}
 	codes = append(codes,

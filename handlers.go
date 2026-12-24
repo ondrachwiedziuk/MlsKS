@@ -88,27 +88,24 @@ func (a *App) undo(w http.ResponseWriter, r *http.Request, u *User) error {
 // ---- mlsník and bezinka ----
 
 func (a *App) mlsnik(w http.ResponseWriter, r *http.Request, u *User) error {
-	items, err := a.store.MlsnikItems(r.Context())
+	items, err := a.store.Items(r.Context(), "mlsnik")
 	if err != nil {
 		return err
 	}
-	return a.render(w, r, u, 200, "mlsnik", "Mlsník", struct{ Mlsnik, Bezinka []Item }{items, a.catalog.Get().Bezinka})
+	drinks, err := a.store.Items(r.Context(), "bezinka")
+	if err != nil {
+		return err
+	}
+	return a.render(w, r, u, 200, "mlsnik", "Mlsník", struct{ Mlsnik, Bezinka []Item }{items, drinks})
 }
 
 // item finds something purchasable, or returns errNotFound.
 func (a *App) item(r *http.Request, kind, code string) (Item, error) {
-	if kind == "mlsnik" {
-		return a.store.MlsnikItem(r.Context(), code)
-	}
 	if kind == "lunch" && code == "" {
 		price, err := a.store.Price(r.Context(), lunchPrice)
 		return Item{Name: "Oběd", Price: price}, err
 	}
-	item, ok := a.catalog.Get().Item(kind, code)
-	if !ok {
-		return item, errNotFound
-	}
-	return item, nil
+	return a.store.Item(r.Context(), kind, code)
 }
 
 type buyData struct {

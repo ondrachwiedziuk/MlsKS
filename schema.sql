@@ -71,6 +71,11 @@ CREATE TABLE IF NOT EXISTS mlsnik_items (
     name  TEXT   NOT NULL,
     price BIGINT NOT NULL CHECK (price > 0)
 );
+-- Drinks are here too, with the kind 'bezinka'. Their code is in the printed QR codes; those
+-- added in the app have none and use their id, see mlsnik.go.
+ALTER TABLE mlsnik_items ADD COLUMN IF NOT EXISTS kind TEXT NOT NULL DEFAULT 'mlsnik';
+ALTER TABLE mlsnik_items ADD COLUMN IF NOT EXISTS code TEXT;
+CREATE UNIQUE INDEX IF NOT EXISTS mlsnik_items_code ON mlsnik_items (kind, code);
 
 -- Lunches to book, edited by admins. The id is in the ref of the bookings.
 CREATE TABLE IF NOT EXISTS lunches (

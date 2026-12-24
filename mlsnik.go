@@ -5,24 +5,30 @@ import (
 	"errors"
 	"log"
 	"net/http"
-	"strconv"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
 )
 
-// Items of Mlsník are in the database, because admins edit them in the app and the app
-// cannot write to data/. The list in prices.json only fills an empty installation.
+// Items of Mlsník and drinks (Bezinka) are in the database, because admins edit them in the
+// app and the app cannot write to data/. The lists in prices.json only fill an empty installation.
+//
+// The kind of an item, "mlsnik" or "bezinka", is also the kind of the transactions for it.
 
-// ImportMlsnik takes over the items from prices.json.
-func (s *Store) ImportMlsnik(ctx context.Context, items []Item) error {
-	return s.importOnce(ctx, "mlsnik", func(tx pgx.Tx) error {
+// itemCode identifies an item in addresses and forms. Drinks have it in their printed QR codes,
+// so those from prices.json keep the code they had there.
+const itemCode = `CASE WHEN kind = 'bezinka' THEN coalesce(code, 'd' || id) ELSE id::text END`
+
+// ImportItems takes over the items from prices.json.
+func (s *Store) ImportItems(ctx context.Context, kind string, items []Item) error {
+	return s.importOnce(ctx, kind, func(tx pgx.Tx) error {
 		for _, it := range items {
-			if _, err := tx.Exec(ctx, `INSERT INTO mlsnik_items (name, price) VALUES ($1, $2)`, it.Name, it.Price); err != nil {
+			if _, err := tx.Exec(ctx, `INSERT INTO mlsnik_items (kind, code, name, price)
+				VALUES ($1, CASE WHEN $1 = 'bezinka' THEN $2 END, $3, $4)`, kind, it.Code, it.Name, it.Price); err != nil {
 				return err
 			}
 		}
-		log.Printf("took over %d items of Mlsník from prices.json, from now on they are edited in the app", len(items))
+		log.Printf("took over %d items (%s) from prices.json, from now on they are edited in the app", len(items), kind)
 		return nil
 	})
 }
@@ -38,30 +44,18 @@ func (s *Store) importOnce(ctx context.Context, what string, take func(tx pgx.Tx
 	})
 }
 
-func scanItem(row pgx.CollectableRow) (Item, error) {
-	var it Item
-	var id int64
-	err := row.Scan(&id, &it.Name, &it.Price)
-	it.Code = strconv.FormatInt(id, 10)
-	return it, err
+func (s *Store) Items(ctx context.Context, kind string) ([]Item, error) {
+	rows, _ := s.db.Query(ctx, `SELECT `+itemCode+` AS item, name, price FROM mlsnik_items WHERE kind = $1 ORDER BY id`, kind)
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[Item])
 }
 
-func (s *Store) MlsnikItems(ctx context.Context) ([]Item, error) {
-	rows, _ := s.db.Query(ctx, `SELECT id, name, price FROM mlsnik_items ORDER BY id`)
-	return pgx.CollectRows(rows, scanItem)
+func (s *Store) Item(ctx context.Context, kind, code string) (Item, error) {
+	rows, _ := s.db.Query(ctx, `SELECT `+itemCode+`, name, price FROM mlsnik_items WHERE kind = $1 AND `+itemCode+` = $2`, kind, code)
+	return pgx.CollectExactlyOneRow(rows, pgx.RowToStructByPos[Item])
 }
 
-func (s *Store) MlsnikItem(ctx context.Context, code string) (Item, error) {
-	id, err := strconv.ParseInt(code, 10, 64)
-	if err != nil {
-		return Item{}, errNotFound
-	}
-	rows, _ := s.db.Query(ctx, `SELECT id, name, price FROM mlsnik_items WHERE id = $1`, id)
-	return pgx.CollectExactlyOneRow(rows, scanItem)
-}
-
-// changeMlsnik runs change and refuses the result if two items have the same name.
-func (s *Store) changeMlsnik(ctx context.Context, change func(tx pgx.Tx) error) error {
+// changeItems runs change and refuses the result if two items have the same name.
+func (s *Store) changeItems(ctx context.Context, change func(tx pgx.Tx) error) error {
 	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `LOCK TABLE mlsnik_items IN SHARE ROW EXCLUSIVE MODE`); err != nil {
 			return err
@@ -70,7 +64,7 @@ func (s *Store) changeMlsnik(ctx context.Context, change func(tx pgx.Tx) error) 
 			return err
 		}
 		var name string
-		err := tx.QueryRow(ctx, `SELECT min(name) FROM mlsnik_items GROUP BY lower(name) HAVING count(*) > 1 LIMIT 1`).Scan(&name)
+		err := tx.QueryRow(ctx, `SELECT min(name) FROM mlsnik_items GROUP BY kind, lower(name) HAVING count(*) > 1 LIMIT 1`).Scan(&name)
 		if errors.Is(err, errNotFound) {
 			return nil
 		}
@@ -81,23 +75,22 @@ func (s *Store) changeMlsnik(ctx context.Context, change func(tx pgx.Tx) error) 
 	})
 }
 
-func (s *Store) AddMlsnikItem(ctx context.Context, it Item) error {
-	return s.changeMlsnik(ctx, func(tx pgx.Tx) error {
-		_, err := tx.Exec(ctx, `INSERT INTO mlsnik_items (name, price) VALUES ($1, $2)`, it.Name, it.Price)
+func (s *Store) AddItem(ctx context.Context, kind string, it Item) error {
+	return s.changeItems(ctx, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `INSERT INTO mlsnik_items (kind, name, price) VALUES ($1, $2, $3)`, kind, it.Name, it.Price)
 		return err
 	})
 }
 
-// SaveMlsnikItems changes and removes items. Those that another admin removed meanwhile stay removed.
-func (s *Store) SaveMlsnikItems(ctx context.Context, changed []Item, removed []string) error {
-	return s.changeMlsnik(ctx, func(tx pgx.Tx) error {
-		for _, code := range removed {
-			if _, err := tx.Exec(ctx, `DELETE FROM mlsnik_items WHERE id::text = $1`, code); err != nil {
-				return err
-			}
+// SaveItems changes and removes items. Those that another admin removed meanwhile stay removed.
+func (s *Store) SaveItems(ctx context.Context, kind string, changed []Item, removed []string) error {
+	return s.changeItems(ctx, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `DELETE FROM mlsnik_items WHERE kind = $1 AND `+itemCode+` = ANY($2)`, kind, removed); err != nil {
+			return err
 		}
 		for _, it := range changed {
-			if _, err := tx.Exec(ctx, `UPDATE mlsnik_items SET name = $2, price = $3 WHERE id::text = $1`, it.Code, it.Name, it.Price); err != nil {
+			if _, err := tx.Exec(ctx, `UPDATE mlsnik_items SET name = $3, price = $4 WHERE kind = $1 AND `+itemCode+` = $2`,
+				kind, it.Code, it.Name, it.Price); err != nil {
 				return err
 			}
 		}
@@ -113,37 +106,57 @@ type itemRow struct {
 	Remove            bool
 }
 
-type adminMlsnikData struct {
+// itemList is one of the two lists on the page.
+type itemList struct {
+	Kind            string
+	Action          string // where its forms go
 	Rows            []itemRow
 	New             itemRow
 	Error, NewError string
-	Sauna           Money // price per hour, which is here because it needs no page of its own
 }
+
+const (
+	mlsnikAction = "/admin/mlsnik"
+	drinksAction = "/admin/mlsnik/drinks"
+)
 
 func (a *App) adminMlsnik(w http.ResponseWriter, r *http.Request, u *User) error {
-	return a.showMlsnik(w, r, u, adminMlsnikData{})
+	return a.showItems(w, r, u, itemList{})
 }
 
-// showMlsnik renders the page, with the stored items unless d already has rows.
-func (a *App) showMlsnik(w http.ResponseWriter, r *http.Request, u *User, d adminMlsnikData) error {
-	if d.Rows == nil {
-		items, err := a.store.MlsnikItems(r.Context())
+// showItems renders the page with the stored items. The list in which there was a problem comes
+// in typed, as it was sent; its Rows are nil if the problem was in the form for a new item.
+func (a *App) showItems(w http.ResponseWriter, r *http.Request, u *User, typed itemList) error {
+	lists := []itemList{{Kind: "mlsnik", Action: mlsnikAction}, {Kind: "bezinka", Action: drinksAction}}
+	for i := range lists {
+		l := &lists[i]
+		if l.Kind == typed.Kind {
+			typed.Action = l.Action
+			*l = typed
+		}
+		if l.Rows != nil {
+			continue
+		}
+		items, err := a.store.Items(r.Context(), l.Kind)
 		if err != nil {
 			return err
 		}
 		for _, it := range items {
-			d.Rows = append(d.Rows, itemRow{Code: it.Code, Name: it.Name, Price: it.Price.String()})
+			l.Rows = append(l.Rows, itemRow{Code: it.Code, Name: it.Name, Price: it.Price.String()})
 		}
 	}
-	var err error
-	if d.Sauna, err = a.store.Price(r.Context(), saunaPrice); err != nil {
+	sauna, err := a.store.Price(r.Context(), saunaPrice)
+	if err != nil {
 		return err
 	}
 	status := http.StatusOK
-	if d.Error != "" || d.NewError != "" {
+	if typed.Error != "" || typed.NewError != "" {
 		status = http.StatusBadRequest
 	}
-	return a.render(w, r, u, status, "admin_mlsnik", "Úprava Mlsníku", d)
+	return a.render(w, r, u, status, "admin_mlsnik", "Úprava Mlsníku", struct {
+		Lists []itemList
+		Sauna Money // price per hour, which is here because it needs no page of its own
+	}{lists, sauna})
 }
 
 func (row itemRow) parse() (Item, error) {
@@ -164,77 +177,88 @@ func (row itemRow) parse() (Item, error) {
 	return it, nil
 }
 
-func (a *App) adminAddMlsnik(w http.ResponseWriter, r *http.Request, u *User) error {
-	d := adminMlsnikData{New: itemRow{Name: r.PostFormValue("name"), Price: r.PostFormValue("price")}}
-	it, err := d.New.parse()
-	if err == nil {
-		err = a.store.AddMlsnikItem(r.Context(), it)
+func (a *App) adminAddItem(kind string) handler {
+	return func(w http.ResponseWriter, r *http.Request, u *User) error {
+		l := itemList{Kind: kind, New: itemRow{Name: r.PostFormValue("name"), Price: r.PostFormValue("price")}}
+		it, err := l.New.parse()
+		if err == nil {
+			err = a.store.AddItem(r.Context(), kind, it)
+		}
+		var ue userError
+		if errors.As(err, &ue) {
+			l.NewError = ue.Error()
+			return a.showItems(w, r, u, l)
+		}
+		if err != nil {
+			return err
+		}
+		log.Printf("admin %d added %s for %s (%s)", u.ID, it.Name, it.Price, kind)
+		message := "Přidáno: " + it.Name + "."
+		if kind == "bezinka" {
+			message += " Kód k vytištění je v sekci QR kódy."
+		}
+		return a.redirect(w, r, mlsnikAction, message)
 	}
-	var ue userError
-	if errors.As(err, &ue) {
-		d.NewError = ue.Error()
-		return a.showMlsnik(w, r, u, d)
-	}
-	if err != nil {
-		return err
-	}
-	log.Printf("admin %d added %s for %s to Mlsník", u.ID, it.Name, it.Price)
-	return a.redirect(w, r, "/admin/mlsnik", "Přidáno: "+it.Name+".")
 }
 
-func (a *App) adminSaveMlsnik(w http.ResponseWriter, r *http.Request, u *User) error {
-	if err := r.ParseForm(); err != nil {
-		return userError("Formulář se nepodařilo přečíst.")
-	}
-	items, err := a.store.MlsnikItems(r.Context())
-	if err != nil {
-		return err
-	}
-	var d adminMlsnikData
-	var changed []Item
-	var removed []string
-	var notes []string
-	for _, old := range items {
-		if !r.PostForm.Has("name_" + old.Code) {
-			// another admin added it after this page was opened
-			d.Rows = append(d.Rows, itemRow{Code: old.Code, Name: old.Name, Price: old.Price.String()})
-			continue
+func (a *App) adminSaveItems(kind string) handler {
+	return func(w http.ResponseWriter, r *http.Request, u *User) error {
+		if err := r.ParseForm(); err != nil {
+			return userError("Formulář se nepodařilo přečíst.")
 		}
-		row := itemRow{Code: old.Code, Name: r.PostFormValue("name_" + old.Code), Price: r.PostFormValue("price_" + old.Code),
-			Remove: r.PostFormValue("remove_"+old.Code) == "yes"}
-		d.Rows = append(d.Rows, row)
-		if row.Remove {
-			removed = append(removed, old.Code)
-			notes = append(notes, "removed "+old.Name)
-			continue
-		}
-		it, err := row.parse()
+		items, err := a.store.Items(r.Context(), kind)
 		if err != nil {
-			if d.Error == "" {
-				d.Error = err.Error()
+			return err
+		}
+		l := itemList{Kind: kind}
+		var changed []Item
+		var removed, notes []string
+		for _, old := range items {
+			if !r.PostForm.Has("name_" + old.Code) {
+				// another admin added it after this page was opened
+				l.Rows = append(l.Rows, itemRow{Code: old.Code, Name: old.Name, Price: old.Price.String()})
+				continue
 			}
-			continue
+			row := itemRow{Code: old.Code, Name: r.PostForm.Get("name_" + old.Code), Price: r.PostForm.Get("price_" + old.Code),
+				Remove: r.PostForm.Get("remove_"+old.Code) == "yes"}
+			l.Rows = append(l.Rows, row)
+			if row.Remove {
+				removed = append(removed, old.Code)
+				notes = append(notes, "removed "+old.Name)
+				continue
+			}
+			it, err := row.parse()
+			if err != nil {
+				if l.Error == "" {
+					l.Error = err.Error()
+				}
+				continue
+			}
+			if it != old {
+				changed = append(changed, it)
+				notes = append(notes, old.Name+" "+old.Price.String()+" -> "+it.Name+" "+it.Price.String())
+			}
 		}
-		if it != old {
-			changed = append(changed, it)
-			notes = append(notes, old.Name+" "+old.Price.String()+" -> "+it.Name+" "+it.Price.String())
+		if l.Error != "" {
+			return a.showItems(w, r, u, l)
 		}
+		err = a.store.SaveItems(r.Context(), kind, changed, removed)
+		var ue userError
+		if errors.As(err, &ue) {
+			l.Error = ue.Error()
+			return a.showItems(w, r, u, l)
+		}
+		if err != nil {
+			return err
+		}
+		if len(notes) == 0 {
+			return a.redirect(w, r, mlsnikAction, "Nic se nezměnilo.")
+		}
+		log.Printf("admin %d changed %s: %s", u.ID, kind, strings.Join(notes, ", "))
+		message := "Uloženo."
+		if kind == "bezinka" && len(changed) > 0 {
+			message += " Na vytištěných QR kódech zůstaly staré názvy a ceny, proto je vytiskni znovu."
+		}
+		return a.redirect(w, r, mlsnikAction, message)
 	}
-	if d.Error != "" {
-		return a.showMlsnik(w, r, u, d)
-	}
-	err = a.store.SaveMlsnikItems(r.Context(), changed, removed)
-	var ue userError
-	if errors.As(err, &ue) {
-		d.Error = ue.Error()
-		return a.showMlsnik(w, r, u, d)
-	}
-	if err != nil {
-		return err
-	}
-	if len(notes) == 0 {
-		return a.redirect(w, r, "/admin/mlsnik", "Nic se nezměnilo.")
-	}
-	log.Printf("admin %d changed Mlsník: %s", u.ID, strings.Join(notes, ", "))
-	return a.redirect(w, r, "/admin/mlsnik", "Uloženo.")
 }

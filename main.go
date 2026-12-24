@@ -63,7 +63,10 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	if err := store.ImportMlsnik(ctx, catalog.Get().Mlsnik); err != nil {
+	if err := store.ImportItems(ctx, "mlsnik", catalog.Get().Mlsnik); err != nil {
+		return err
+	}
+	if err := store.ImportItems(ctx, "bezinka", catalog.Get().Bezinka); err != nil {
 		return err
 	}
 	if err := store.ImportLunches(ctx, dataDir); err != nil {

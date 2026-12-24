@@ -33,7 +33,7 @@ These are the files you need. The commands above create the first four; you edit
 | File | Needed | What it is for |
 | --- | --- | --- |
 | `.env` | yes | Address, passwords, first admin and mail server |
-| `data/prices.json` | yes | Drinks, and for the first start the items of Mlsník and the prices of sauna and lunch |
+| `data/prices.json` | yes | Currency, and for the first start the items, drinks and prices |
 | `data/lunches.json` | no | The first lunches to book |
 | `data/printers.json` | no | Bluetooth label printers |
 | `docker-compose.yml`, `Dockerfile` | yes | Come with the code and work as they are |
@@ -163,12 +163,11 @@ Then open http://localhost:8080. Besides the settings above there are `LISTEN` (
 
 ## What you edit in `data/`
 
-Changes apply immediately, without a restart. If a file is broken, the app logs the
-problem and keeps using the last good version.
+These files fill an empty installation at the first start. After that, edit prices, items, drinks and
+lunches in the **Admin** menu; changes in the files do nothing, except for `currency` and `printers.json`.
 
-- `prices.json`: the drinks. The rest (`mlsnik`, `sauna_per_hour`, `lunch`) is only read at the first
-  start; then use the **Admin** menu. The `code` of a drink is
-  part of its QR code, so do not change it after printing.
+- `prices.json`: `currency`, items (`mlsnik`), drinks (`bezinka`), `sauna_per_hour`, `lunch`. The `code` of
+  a drink becomes part of its QR code.
 - `lunches.json`: optional, only read at the first start; then use **Admin → Obědy**. Fields: `name`,
   `cook`, `date` of the lunch such as `2027-01-12`, `book_until`. The deadline is `2027-01-11 18:00`, or `2027-01-11` for the end of that day.
 - `printers.json`: name and Bluetooth address of the label printers. Optional.
@@ -178,9 +177,9 @@ on dark backgrounds too; in `favicon.svg` the outline is thicker, because icons 
 
 ## How it behaves
 
-- **Mlsník**: admins add, edit and remove items in **Admin → Mlsník**. They are in the database.
-  The `mlsnik` list in `prices.json` is only used once, at the first start; later changes there do nothing.
-  Past purchases keep their name and price.
+- **Mlsník and drinks**: admins add, edit and remove them in **Admin → Mlsník**. Past purchases keep
+  their name and price. A new drink gets a QR code in **Admin → QR kódy**. Editing a drink keeps its code,
+  but the printed name and price get out of date.
 - **Lunches**: admins add, edit and remove them in **Admin → Obědy**, and set the price there, which is
   the same for all of them. `lunch` in `prices.json` is only the price for the first start. `lunches.json` is, like the
   items of Mlsník, only used at the first start. Editing a lunch keeps its bookings, removing it

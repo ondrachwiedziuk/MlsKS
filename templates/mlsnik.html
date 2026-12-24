@@ -6,7 +6,7 @@
 </ul>
 {{else}}<p class="empty">V Mlsníku teď nic není.</p>{{end}}
 {{if .Data.Bezinka}}
-<h2>Bezinka</h2>
+<h2>Nápoje</h2>
 <p class="note">Nejrychlejší je to přes QR kód u výčepu.</p>
 <ul class="goods">
   {{range .Data.Bezinka}}<li><a href="/buy/bezinka?item={{.Code}}"><span>{{.Name}}</span><b>{{money .Price}}</b></a></li>{{end}}
