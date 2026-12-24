@@ -9,7 +9,7 @@
 {{define "heating"}}
 <section class="heating">
   <h3>{{span .Start .End}}</h3>
-  <p class="note">Celkem {{money .Total}}. Předehřev {{length .Preheat}}{{if ge .Breaks.Minutes 1.0}} a přestávky {{length .Breaks}}{{end}} platí rovným dílem {{.People}} {{plural .People "člověk" "lidé" "lidí"}}.
+  <p class="note">Celkem {{money .Total}}. Předehřev {{length .Preheat}}{{if ge .Breaks.Minutes 1.0}} a {{length .Breaks}}, kdy tu nikdo nebyl,{{end}} platí rovným dílem {{.People}} {{plural .People "člověk" "lidé" "lidí"}}.
     {{if .Heat}}Kdo zapsal zapnutí: {{.Heat.By}}.{{else}}Zapnutí nikdo nezapsal, čas je odhad.{{end}}</p>
   <ul class="rows">
     {{range .Rows}}
@@ -34,8 +34,10 @@
 </section>
 <form method="post" action="/sauna/leave" class="actions"><button>Odejít a zaplatit</button></form>
 {{else if .Waiting}}
-<p class="sauna-state">Sauna se předehřívá od <b>{{clock .Waiting.Start}}</b> ({{.WaitingFor}}). Kdo zapsal zapnutí: {{.Waiting.By}}.</p>
-<form method="post" action="/sauna/enter" class="actions"><button>Vstoupit</button></form>
+{{if .Heating}}{{template "preheating" .Heating}}
+<p>Kdo zapsal zapnutí: {{.Waiting.By}}.</p>
+{{else}}<p class="sauna-state"><b>Sauna je připravená.</b> Předehřívá se od {{clock .Waiting.Start}} ({{.WaitingFor}}). Kdo zapsal zapnutí: {{.Waiting.By}}.</p>{{end}}
+<form method="post" action="/sauna/enter" class="actions"><button{{if .Heating}} class="plain"{{end}}>Vstoupit</button></form>
 <details><summary>Opravit nebo zrušit zapnutí</summary>
   <form method="post" action="/sauna/heat/time" class="stack">
     <input type="hidden" name="heat" value="{{.Waiting.ID}}">
@@ -46,7 +48,8 @@
 </details>
 {{else if .Inside}}
 <p class="sauna-state">Uvnitř: {{range $i, $v := .Inside}}{{if $i}}, {{end}}<b>{{$v.Name}}</b>{{end}}</p>
-<form method="post" action="/sauna/enter" class="actions"><button>Vstoupit</button></form>
+{{with .Heating}}{{template "preheating" .}}{{end}}
+<form method="post" action="/sauna/enter" class="actions"><button{{if .Heating}} class="plain"{{end}}>Vstoupit</button></form>
 {{else}}
 {{if .WarmUntil}}
 <p class="sauna-state">Sauna je prázdná, ale ještě teplá. Kdo přijde do <b>{{clock .WarmUntil}}</b>, naváže na poslední topení.</p>
@@ -67,7 +70,7 @@
 {{with .Current}}
 {{if not .Heat}}
 <div class="notice">
-  <p><strong>Kdy se sauna zapnula?</strong> Nikdo to nezapsal, a tak se počítá {{$.Data.Guess}} předehřevu.</p>
+  <p><strong>Kdy se sauna zapnula?</strong> Nikdo to nezapsal, a tak se počítá {{length .Preheat}} předehřevu.</p>
   {{template "heattime" .}}
 </div>
 {{end}}
@@ -76,7 +79,7 @@
 {{end}}
 
 <h2>Jak se to počítá</h2>
-<p>Hodina provozu stojí {{money .PerHour}} pro všechny dohromady. Každou minutu platí rovným dílem ti, kdo jsou zrovna uvnitř. Předehřev a přestávky, kdy je sauna prázdná, platí rovným dílem všichni, kdo do ní při tom topení přišli.</p>
+<p>Hodina provozu stojí {{money .PerHour}} pro všechny dohromady. Každou minutu platí rovným dílem ti, kdo jsou zrovna uvnitř. Předehřev a chvíle, kdy je sauna prázdná, platí rovným dílem všichni, kdo při tom topení přišli.</p>
 <p class="note">Když je prázdná déle než {{.Break}}, bere se jako vypnutá. Kdo zapomene zapsat odchod, tomu se počítají {{.Cap}}.</p>
 
 {{if .Older}}

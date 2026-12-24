@@ -99,6 +99,7 @@ func (a *App) routes() http.Handler {
 	mux.HandleFunc("GET /buy/{kind}", a.user(a.buyPage))
 	mux.HandleFunc("POST /buy/{kind}", a.user(a.buy))
 	mux.HandleFunc("GET /sauna", a.user(a.sauna))
+	mux.HandleFunc("GET /sauna/enter", a.user(a.saunaEnterPage))
 	mux.HandleFunc("POST /sauna/enter", a.user(a.saunaEnter))
 	mux.HandleFunc("POST /sauna/leave", a.user(a.saunaLeave))
 	mux.HandleFunc("POST /sauna/heat", a.user(a.saunaTurnOn))

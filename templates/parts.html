@@ -31,6 +31,14 @@
 </fieldset>
 {{end}}
 
+{{define "preheating"}}
+<section class="receipt plain preheating">
+  <p>Sauna bude připravená v</p>
+  <strong>{{clock .Ready}}</strong>
+  <p>Předehřívá se od {{clock .Since}}</p>
+</section>
+{{end}}
+
 {{define "adminnav"}}
 <nav class="sub" aria-label="Admin">
   <a href="/admin"{{if eq . "/admin"}} aria-current="page"{{end}}>Uživatelé</a>

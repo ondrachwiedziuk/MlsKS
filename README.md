@@ -197,9 +197,13 @@ on dark backgrounds too; in `favicon.svg` the outline is thicker, because icons 
   price applies from the next heating. Every minute is paid
   equally by those who are inside. Preheating, and breaks when nobody is inside, are paid equally by
   everyone who came to that heating.
+  - Inside means in the room with the sauna, so cooling down counts too. Put the entry and exit codes at the
+    door of the room, not on the sauna.
   - Whoever turns the sauna on scans a code or presses **Zapínám saunu**; preheating ends with the
-    first entry. If nobody noted it, 30 minutes are assumed and the page asks for the real time.
-  - The sauna counts as off after 30 empty minutes. Whoever forgets to leave is charged for 2 hours.
+    first entry. If nobody noted it, 1 hour is assumed and the page asks for the real time.
+  - Preheating should take at least 1 hour. Until then the page shows when it will be ready, and entering, also with the
+    QR code, shows a warning that has to be confirmed.
+  - The sauna counts as off after 30 empty minutes. Whoever forgets to leave is charged for 3 hours.
   - **Zapsat návštěvu** notes a visit for several people at once. It counts immediately; they, the
     person who wrote it, and admins can change or remove it at any time.
   - Every change recalculates the prices of everyone in the same heating. If nobody comes after

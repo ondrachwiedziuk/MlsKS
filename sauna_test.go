@@ -19,7 +19,7 @@ func at(minutes int) time.Time {
 
 func visit(user int64, from, to int) *Visit {
 	end := at(to)
-	return &Visit{ID: int64(from)*1000 + user, UserID: user, From: at(from), To: &end, PerHour: 10000}
+	return &Visit{ID: int64(from)*1000 + user, UserID: user, From: at(from), To: &end, PerHour: 10000, Assumed: 30}
 }
 
 func prices(s *Session) (p []Money) {
@@ -63,7 +63,7 @@ func TestSaunaSessions(t *testing.T) {
 		"heating up":                         {[]*Visit{visit(1, 0, 60)}, []*Heat{heat(7, 100)}, 110, []int{-30}, []Money{15000}, 7},
 		"heating up is forgotten":            {nil, []*Heat{heat(7, 0)}, 121, nil, nil, 0},
 		"still inside":                       {[]*Visit{open}, nil, 60, []int{-30}, []Money{15000}, 0},
-		"forgot to leave":                    {[]*Visit{open}, nil, 999, []int{-30}, []Money{25000}, 0},
+		"forgot to leave":                    {[]*Visit{open}, nil, 999, []int{-30}, []Money{35000}, 0},
 	} {
 		sessions, waiting := saunaSessions(c.visits, c.heats, at(c.now))
 		var starts []int
@@ -168,7 +168,20 @@ func TestSaunaScanning(t *testing.T) {
 	_, _, page = v.get("/qr/sauna/heat")
 	contains(page, "Sauna už se předehřívá")
 	e.ago(40 * time.Minute)
-	p.get("/qr/sauna/enter")
+	// 40 minutes are not enough, so entering needs a confirmation
+	for range 2 {
+		path, _, page = p.get("/qr/sauna/enter")
+		contains(page, "Sauna ještě není připravená")
+		_, heat, _ := e.store.Sauna(context.Background())
+		contains(page, "<strong>"+heat.Start.Local().Add(time.Hour).Format("15:04")+"</strong>")
+		if path != "/sauna/enter" {
+			t.Error(path)
+		}
+	}
+	if since, _ := e.store.OpenSauna(context.Background(), petr); since != nil {
+		t.Fatal("entered without a confirmation")
+	}
+	p.post("/sauna/enter", "sure", "yes")
 	_, _, page = p.get("/qr/sauna/enter")
 	contains(page, "V sauně už jsi")
 	_, _, page = v.get("/qr/sauna/heat")
@@ -191,11 +204,11 @@ func TestSaunaScanning(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.about(petr, -6500)
-	e.about(eva, -(2000 + 1500 + 9000))
+	e.about(eva, -(2000 + 1500 + 15000))
 	_, _, page = v.get("/qr/sauna/leave")
 	contains(page, "V sauně teď nejsi")
 	_, _, page = v.get("/history")
-	contains(page, "počítají se nejvýš 2 h")
+	contains(page, "počítají se nejvýš 3 h")
 
 	// and corrects it: she left together with Petr
 	sessions, _, _ := e.store.Sauna(context.Background())
@@ -230,15 +243,15 @@ func TestSaunaForOthers(t *testing.T) {
 	if _, status, page := p.post("/sauna/new", form...); status != 200 || !strings.Contains(page, "Zapnutí nikdo nezapsal") {
 		t.Fatal(status, page)
 	}
-	e.balance(petr, -4500) // 30 min of assumed preheating and an hour, all divided by two
-	e.balance(eva, -4500)
+	e.balance(petr, -6000) // an hour of assumed preheating and an hour inside, all divided by two
+	e.balance(eva, -6000)
 	if _, status, page := p.post("/sauna/new", form...); status != 400 || !strings.Contains(page, "už tam jedna návštěva je") {
 		t.Error("saved twice:", status)
 	}
 	for name, bad := range map[string][]string{
 		"nobody":     {"from", clock(100), "to", clock(120)},
 		"backwards":  {"from", clock(120), "to", clock(100), "person", id(jan)},
-		"too long":   {"from", clock(100), "to", clock(221), "person", id(jan)},
+		"too long":   {"from", clock(100), "to", clock(281), "person", id(jan)},
 		"future":     {"from", clock(200), "to", clock(301), "person", id(jan)},
 		"old, open":  {"from", clock(100), "to", "", "person", id(jan)},
 		"no start":   {"from", "", "to", clock(100), "person", id(jan)},
@@ -253,8 +266,8 @@ func TestSaunaForOthers(t *testing.T) {
 
 	// Petr notes somebody who came to the same heating, which makes it cheaper for the others
 	p.post("/sauna/new", "from", clock(30), "to", clock(60), "person", id(jan))
-	e.balance(petr, -(1000 + 1500 + 1000))
-	e.balance(jan, -(1000 + 1000))
+	e.balance(petr, -(2000 + 1500 + 1000))
+	e.balance(jan, -(2000 + 1000))
 	if _, _, page := e.loggedIn("Jan").get("/history"); !strings.Contains(page, "Kdo zapsal: Petr") {
 		t.Error(page)
 	}
@@ -268,7 +281,7 @@ func TestSaunaForOthers(t *testing.T) {
 	for _, bad := range []int{-121, 1} {
 		v.post("/sauna/heat/time", "visit", id(find(jan).ID), "start", clock(bad))
 	}
-	e.balance(jan, -2000)
+	e.balance(jan, -3000)
 	v.post("/sauna/heat/time", "visit", id(find(jan).ID), "start", clock(-60))
 	e.balance(jan, -3000)
 	v.post("/sauna/heat/time", "visit", id(find(jan).ID), "start", clock(-90)) // somebody else already did
@@ -297,6 +310,48 @@ func TestSaunaForOthers(t *testing.T) {
 	admin.post(fmt.Sprintf("/admin/transactions/%d/remove", find(eva).ID))
 	e.balance(eva, 0)
 	e.balance(petr, -(9000 + 6000))
+}
+
+func TestSaunaEnterWarning(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	petr, eva := e.addUser("Petr", false), e.addUser("Eva", false)
+	p, v := e.loggedIn("Petr"), e.loggedIn("Eva")
+	inside := func(id int64) bool {
+		since, err := e.store.OpenSauna(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return since != nil
+	}
+	// the sauna is off
+	if path, _, page := p.post("/sauna/enter"); path != "/sauna/enter" || !strings.Contains(page, "Nikdo nezapsal, že saunu zapnul") || inside(petr) {
+		t.Error(path, page)
+	}
+	p.post("/sauna/heat")
+	if _, _, page := p.get("/sauna"); !strings.Contains(page, "Sauna bude připravená v") {
+		t.Error("does not say when it will be ready", page)
+	}
+	e.ago(50 * time.Minute)
+	p.post("/sauna/enter", "sure", "yes")
+	if !inside(petr) {
+		t.Fatal("the confirmation did not work")
+	}
+	// it is still heating for the next one, even though somebody is inside
+	if path, _, _ := v.post("/sauna/enter"); path != "/sauna/enter" || inside(eva) {
+		t.Error("no warning for the second one:", path)
+	}
+	e.ago(10 * time.Minute)
+	if path, _, _ := v.get("/sauna/enter"); path != "/sauna" {
+		t.Error("warned after an hour:", path)
+	}
+	if _, _, page := v.get("/sauna"); strings.Contains(page, "Sauna bude připravená v") {
+		t.Error("still heating after an hour")
+	}
+	v.get("/qr/sauna/enter")
+	if !inside(eva) {
+		t.Error("did not enter a hot sauna at once")
+	}
 }
 
 func TestSaunaTurnOnAndCancel(t *testing.T) {
@@ -383,7 +438,7 @@ func TestSaunaPriceChange(t *testing.T) {
 		}
 	}
 	add(petr, 0, 60)
-	e.balance(petr, -9000)
+	e.balance(petr, -12000)
 
 	if _, status, _ := p.post("/admin/mlsnik/sauna", "price", "1"); status != 404 {
 		t.Error("a user changed the price:", status)
@@ -396,7 +451,7 @@ func TestSaunaPriceChange(t *testing.T) {
 	if path, _, page := admin.post("/admin/mlsnik/sauna", "price", "120"); path != "/admin/mlsnik" || !strings.Contains(page, `value="120"`) {
 		t.Error(path, page)
 	}
-	e.balance(petr, -9000)
+	e.balance(petr, -12000)
 	if _, _, page := p.get("/sauna"); !strings.Contains(page, "120\u00a0Kč") {
 		t.Error("the page has another price")
 	}
@@ -406,10 +461,10 @@ func TestSaunaPriceChange(t *testing.T) {
 
 	// somebody noted later, but there earlier, does not make the old heating more expensive
 	add(eva, -60, 0)
-	e.balance(petr, -(1500 + 6000))
-	e.balance(eva, -(1500 + 6000))
+	e.balance(petr, -(3000 + 6000))
+	e.balance(eva, -(3000 + 6000))
 	add(petr, 200, 260) // the next heating costs the new price
-	e.balance(petr, -(7500 + 6000 + 12000))
+	e.balance(petr, -(9000 + 12000 + 12000))
 	if err := e.store.ImportPrice(ctx, saunaPrice, 6000); err != nil {
 		t.Error(err)
 	}

@@ -39,17 +39,17 @@ func (a *App) sauna(w http.ResponseWriter, r *http.Request, u *User) error {
 	d := struct {
 		PerHour    Money
 		Cap, Break string
-		Guess      string
 		Mine       *Visit // the visit of the user who is inside
 		Spent      string
 		Inside     []*Visit
 		Waiting    *Heat
 		WaitingFor string
+		Heating    *heating // when it is not hot enough yet
 		WarmUntil  *time.Time
 		Current    *sessionRow
 		Older      []sessionRow
 	}{PerHour: price, Cap: formatDuration(saunaCap), Break: formatDuration(saunaBreak),
-		Guess: formatDuration(defaultPreheat), Waiting: waiting}
+		Waiting: waiting, Heating: stillHeating(sessions, waiting, now)}
 	if waiting != nil {
 		d.WaitingFor = formatDuration(now.Sub(waiting.Start))
 	}
@@ -81,7 +81,66 @@ func (a *App) sauna(w http.ResponseWriter, r *http.Request, u *User) error {
 	return a.render(w, r, u, 200, "sauna", "Sauna", d)
 }
 
+// heating is about a sauna that is on, but not for long enough.
+type heating struct {
+	Since, Ready time.Time
+}
+
+func stillHeating(sessions []*Session, waiting *Heat, now time.Time) *heating {
+	since, known, _ := heatingSince(sessions, waiting, now)
+	ready := since.Add(minPreheat)
+	if !known || !now.Before(ready) {
+		return nil
+	}
+	return &heating{since, ready}
+}
+
+type enterData struct {
+	Heating *heating // nil when the sauna is off, as far as we know
+	Minimum string
+}
+
+// enterWarning returns nil when there is no reason to warn: the sauna is hot, or the user is already inside.
+func (a *App) enterWarning(r *http.Request, u *User) (*enterData, error) {
+	sessions, waiting, err := a.store.Sauna(r.Context())
+	if err != nil {
+		return nil, err
+	}
+	for _, s := range sessions {
+		for _, v := range s.Visits {
+			if v.UserID == u.ID && v.To == nil {
+				return nil, nil
+			}
+		}
+	}
+	now := time.Now()
+	h := stillHeating(sessions, waiting, now)
+	if _, _, on := heatingSince(sessions, waiting, now); on && h == nil {
+		return nil, nil
+	}
+	return &enterData{h, formatDuration(minPreheat)}, nil
+}
+
+// saunaEnterPage is the warning before entering a sauna that is not hot.
+func (a *App) saunaEnterPage(w http.ResponseWriter, r *http.Request, u *User) error {
+	d, err := a.enterWarning(r, u)
+	if err != nil {
+		return err
+	}
+	if d == nil {
+		return a.redirect(w, r, "/sauna", "")
+	}
+	return a.render(w, r, u, 200, "sauna_enter", "Vstup do sauny", d)
+}
+
 func (a *App) saunaEnter(w http.ResponseWriter, r *http.Request, u *User) error {
+	if r.PostFormValue("sure") != "yes" {
+		if warning, err := a.enterWarning(r, u); err != nil {
+			return err
+		} else if warning != nil {
+			return a.redirect(w, r, "/sauna/enter", "")
+		}
+	}
 	price, err := a.store.Price(r.Context(), saunaPrice)
 	if err != nil {
 		return err
@@ -111,7 +170,7 @@ func (a *App) saunaTurnOn(w http.ResponseWriter, r *http.Request, u *User) error
 	if err := a.store.TurnOn(r.Context(), u.ID); err != nil {
 		return a.problem(w, r, "/sauna", err)
 	}
-	return a.redirect(w, r, "/sauna", "Sauna se předehřívá. Při vstupu naskenuj kód pro vstup.")
+	return a.redirect(w, r, "/sauna", "Sauna se předehřívá. Připravená bude v "+time.Now().Add(minPreheat).Format("15:04")+".")
 }
 
 func (a *App) saunaSetHeat(w http.ResponseWriter, r *http.Request, u *User) error {

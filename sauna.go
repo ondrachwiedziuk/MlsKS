@@ -15,16 +15,17 @@ import (
 // The sauna costs the same per hour no matter how many people are inside, so its cost is
 // divided. One heating lasts from turning the sauna on until it is left to cool down:
 //
-//   - every moment somebody is inside is paid equally by those who are inside,
-//   - the preheating, and breaks when nobody is inside, are paid equally by everyone who came.
+//   - every moment somebody is inside is paid equally by those who are inside. Inside means in
+//     the room with the sauna, so cooling down between rounds is a part of the visit,
+//   - the preheating, and breaks when the room is empty, are paid equally by everyone who came.
 //
 // Heatings are not stored. They follow from the visits and from the times when somebody
 // turned the sauna on, so correcting either of them later corrects all the prices.
 const (
-	saunaCap       = 2 * time.Hour    // the longest visit; whoever forgets to leave is gone by then
-	saunaBreak     = 30 * time.Minute // empty for longer means that the sauna was off
-	defaultPreheat = 30 * time.Minute // when nobody noted turning the sauna on
-	maxPreheat     = 2 * time.Hour    // nobody came for longer: that heating is forgotten
+	saunaCap   = 3 * time.Hour    // the longest visit; whoever forgets to leave is gone by then
+	saunaBreak = 30 * time.Minute // empty for longer means that the sauna was off
+	minPreheat = time.Hour        // people are warned before this; also assumed when nobody noted turning it on
+	maxPreheat = 2 * time.Hour    // nobody came for longer: that heating is forgotten
 )
 
 // Visit is one stay in the sauna. It belongs to the transaction with the same id.
@@ -35,6 +36,7 @@ type Visit struct {
 	To            *time.Time // nil while inside
 	Capped        bool       // ended by saunaCap
 	PerHour       Money
+	Assumed       int   // minutes of preheating, when nobody noted it
 	EnteredBy     int64 // who noted the visit
 	EnteredByName string
 
@@ -103,7 +105,7 @@ func saunaSessions(visits []*Visit, heats []*Heat, now time.Time) (sessions []*S
 			if fresh {
 				s.Heat, s.Start = heat, heat.Start
 			} else {
-				s.Start = v.From.Add(-defaultPreheat)
+				s.Start = v.From.Add(-time.Duration(v.Assumed) * time.Minute)
 				if previous != nil && s.Start.Before(previous.End) {
 					s.Start = previous.End
 				}
@@ -125,6 +127,22 @@ func saunaSessions(visits []*Visit, heats []*Heat, now time.Time) (sessions []*S
 		}
 	}
 	return sessions, waiting
+}
+
+// heatingSince tells since when the sauna has been on. known is false when nobody noted it;
+// on is false when it is off, as far as we know.
+func heatingSince(sessions []*Session, waiting *Heat, now time.Time) (since time.Time, known, on bool) {
+	if waiting != nil {
+		return waiting.Start, true, true
+	}
+	if len(sessions) == 0 {
+		return since, false, false
+	}
+	last := sessions[len(sessions)-1]
+	if now.Sub(last.End) > saunaBreak {
+		return since, false, false
+	}
+	return last.Start, last.Heat != nil, true
 }
 
 // divide sets the prices. They always add up to the cost of the whole heating.
@@ -205,7 +223,7 @@ func (v *Visit) describe() string {
 			s += ", z toho předehřev " + v.Preheat.String()
 		}
 		if v.Capped {
-			s += " · počítají se nejvýš " + formatDuration(saunaCap)
+			s += " · počítají se nejvýš " + formatDuration(v.To.Sub(v.From)) // the limit at that time
 		}
 	}
 	if v.EnteredBy != 0 && v.EnteredBy != v.UserID {
@@ -232,13 +250,13 @@ type querier interface {
 }
 
 func loadSauna(ctx context.Context, q querier, now time.Time) ([]*Session, *Heat, error) {
-	rows, _ := q.Query(ctx, `SELECT t.id, t.user_id, u.name, v.came, v.gone, v.capped, v.per_hour,
+	rows, _ := q.Query(ctx, `SELECT t.id, t.user_id, u.name, v.came, v.gone, v.capped, v.per_hour, v.assumed_preheat,
 			coalesce(v.entered_by, 0), coalesce(e.name, ''), t.kind, t.description, t.amount
 		FROM sauna_visits v JOIN transactions t ON t.id = v.transaction_id JOIN users u ON u.id = t.user_id
 		LEFT JOIN users e ON e.id = v.entered_by ORDER BY v.came, t.id`)
 	visits, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (*Visit, error) {
 		var v Visit
-		err := row.Scan(&v.ID, &v.UserID, &v.Name, &v.From, &v.To, &v.Capped, &v.PerHour,
+		err := row.Scan(&v.ID, &v.UserID, &v.Name, &v.From, &v.To, &v.Capped, &v.PerHour, &v.Assumed,
 			&v.EnteredBy, &v.EnteredByName, &v.kind, &v.description, &v.amount)
 		return &v, err
 	})
@@ -350,8 +368,8 @@ func addVisit(ctx context.Context, tx pgx.Tx, userID, by int64, from time.Time, 
 	if err != nil {
 		return err
 	}
-	_, err = tx.Exec(ctx, `INSERT INTO sauna_visits (transaction_id, came, gone, per_hour, entered_by)
-		VALUES ($1, $2, $3, $4, $5)`, id, from, to, perHour, by)
+	_, err = tx.Exec(ctx, `INSERT INTO sauna_visits (transaction_id, came, gone, per_hour, assumed_preheat, entered_by)
+		VALUES ($1, $2, $3, $4, $5, $6)`, id, from, to, perHour, int(minPreheat.Minutes()), by)
 	return err
 }
 

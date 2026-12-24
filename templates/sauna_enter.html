@@ -1,0 +1,21 @@
+{{define "content"}}
+{{with .Data}}
+{{if .Heating}}
+<h1>Sauna ještě není připravená</h1>
+<p class="flash bad" role="alert">Musí se předehřívat aspoň {{.Minimum}}. Počkej prosím, než bude teplá.</p>
+{{template "preheating" .Heating}}
+<div class="actions">
+  <a class="button" href="/sauna">Počkám</a>
+  <form method="post" action="/sauna/enter"><input type="hidden" name="sure" value="yes"><button class="plain">Přesto vstoupit</button></form>
+</div>
+{{else}}
+<h1>Je sauna předehřátá?</h1>
+<p class="flash bad" role="alert">Nikdo nezapsal, že saunu zapnul. Musí se předehřívat aspoň {{.Minimum}}.</p>
+<div class="actions">
+  <form method="post" action="/sauna/heat"><button>Teprve ji zapínám</button></form>
+  <form method="post" action="/sauna/enter"><input type="hidden" name="sure" value="yes"><button class="plain">Je teplá, vstoupit</button></form>
+</div>
+<p><a href="/sauna">Zpět na saunu</a></p>
+{{end}}
+{{end}}
+{{end}}
