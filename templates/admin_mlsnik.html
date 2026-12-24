@@ -31,6 +31,12 @@
 {{end}}
 <p class="note">Změny platí hned. Dřívější nákupy zůstanou, jak byly.</p>
 
+<h2>Oběd</h2>
+<form method="post" action="/admin/mlsnik/lunch" class="price">
+  <label>Cena oběda, stejná pro všechny <input type="text" name="price" value="{{.Data.Lunch}}" required inputmode="decimal" autocomplete="off"></label>
+  <button>Uložit cenu</button>
+</form>
+
 <h2>Sauna</h2>
 <form method="post" action="/admin/mlsnik/sauna" class="price">
   <label>Cena za hodinu, pro všechny dohromady <input type="text" name="price" value="{{.Data.Sauna}}" required inputmode="decimal" autocomplete="off"></label>

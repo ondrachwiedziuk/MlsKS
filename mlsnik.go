@@ -149,14 +149,19 @@ func (a *App) showItems(w http.ResponseWriter, r *http.Request, u *User, typed i
 	if err != nil {
 		return err
 	}
+	lunch, err := a.store.Price(r.Context(), lunchPrice)
+	if err != nil {
+		return err
+	}
 	status := http.StatusOK
 	if typed.Error != "" || typed.NewError != "" {
 		status = http.StatusBadRequest
 	}
 	return a.render(w, r, u, status, "admin_mlsnik", "Úprava Mlsníku", struct {
 		Lists []itemList
-		Sauna Money // price per hour, which is here because it needs no page of its own
-	}{lists, sauna})
+		// Single prices, which need no page of their own. That of the sauna is per hour.
+		Lunch, Sauna Money
+	}{lists, lunch, sauna})
 }
 
 func (row itemRow) parse() (Item, error) {

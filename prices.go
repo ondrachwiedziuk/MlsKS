@@ -42,7 +42,7 @@ func (s *Store) SetPrice(ctx context.Context, name string, price Money) error {
 // ---- admin pages ----
 
 func (a *App) adminLunchPrice(w http.ResponseWriter, r *http.Request, u *User) error {
-	return a.savePrice(w, r, u, lunchPrice, "/admin/lunches",
+	return a.savePrice(w, r, u, lunchPrice, "/admin/mlsnik",
 		"Cena oběda je změněná. Na vytištěném QR kódu zůstala stará, proto ho vytiskni znovu.")
 }
 

@@ -96,6 +96,7 @@ CREATE TABLE IF NOT EXISTS orders (
     bought_at  TIMESTAMPTZ,
     price      BIGINT      NOT NULL DEFAULT 0
 );
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS quantity TEXT NOT NULL DEFAULT ''; -- free text such as '2 krabice'
 
 -- Prices edited by admins, see prices.go.
 CREATE TABLE IF NOT EXISTS prices (

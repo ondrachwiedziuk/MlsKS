@@ -21,6 +21,7 @@ type Order struct {
 	UserID    int64
 	UserName  string
 	Name      string
+	Quantity  string // free text, may be empty
 	CreatedAt time.Time
 	BuyerID   int64 // 0 when nobody has bought it yet
 	BuyerName string
@@ -35,13 +36,13 @@ func orderRef(id int64) string { return fmt.Sprintf("order-%d", id) }
 
 func scanOrder(row pgx.CollectableRow) (Order, error) {
 	var o Order
-	err := row.Scan(&o.ID, &o.UserID, &o.UserName, &o.Name, &o.CreatedAt, &o.BuyerID, &o.BuyerName, &o.BoughtAt, &o.Price)
+	err := row.Scan(&o.ID, &o.UserID, &o.UserName, &o.Name, &o.Quantity, &o.CreatedAt, &o.BuyerID, &o.BuyerName, &o.BoughtAt, &o.Price)
 	return o, err
 }
 
 // Orders returns what to buy, oldest first, and what was bought recently, latest first.
 func (s *Store) Orders(ctx context.Context) (open, bought []Order, err error) {
-	const query = `SELECT o.id, o.user_id, u.name, o.name, o.created_at, coalesce(o.bought_by, 0), coalesce(b.name, ''), o.bought_at, o.price
+	const query = `SELECT o.id, o.user_id, u.name, o.name, o.quantity, o.created_at, coalesce(o.bought_by, 0), coalesce(b.name, ''), o.bought_at, o.price
 		FROM orders o JOIN users u ON u.id = o.user_id LEFT JOIN users b ON b.id = o.bought_by `
 	rows, _ := s.db.Query(ctx, query+`WHERE o.bought_by IS NULL AND u.removed_at IS NULL ORDER BY o.id`)
 	if open, err = pgx.CollectRows(rows, scanOrder); err != nil {
@@ -52,8 +53,8 @@ func (s *Store) Orders(ctx context.Context) (open, bought []Order, err error) {
 	return
 }
 
-func (s *Store) AddOrder(ctx context.Context, userID int64, name string) error {
-	_, err := s.db.Exec(ctx, `INSERT INTO orders (user_id, name) VALUES ($1, $2)`, userID, name)
+func (s *Store) AddOrder(ctx context.Context, userID int64, name, quantity string) error {
+	_, err := s.db.Exec(ctx, `INSERT INTO orders (user_id, name, quantity) VALUES ($1, $2, $3)`, userID, name, quantity)
 	return err
 }
 
@@ -85,7 +86,7 @@ func (s *Store) BuyOrders(ctx context.Context, buyer *User, purchases []Purchase
 			Name, User string
 			Open       bool
 		}
-		rows, _ := tx.Query(ctx, `SELECT o.id, o.user_id, o.name, u.name, o.bought_by IS NULL FROM orders o JOIN users u ON u.id = o.user_id
+		rows, _ := tx.Query(ctx, `SELECT o.id, o.user_id, concat_ws(', ', o.name, nullif(o.quantity, '')), u.name, o.bought_by IS NULL FROM orders o JOIN users u ON u.id = o.user_id
 			WHERE o.id = ANY($1) ORDER BY o.id FOR UPDATE OF o`, ids)
 		found, err := pgx.CollectRows(rows, pgx.RowToStructByPos[order])
 		if err != nil {
@@ -187,7 +188,11 @@ func (a *App) orderAdd(w http.ResponseWriter, r *http.Request, u *User) error {
 	if err != nil {
 		return a.problem(w, r, "/orders", err)
 	}
-	if err := a.store.AddOrder(r.Context(), u.ID, name); err != nil {
+	quantity, err := formText(r, "quantity", "Množství", false)
+	if err != nil {
+		return a.problem(w, r, "/orders", err)
+	}
+	if err := a.store.AddOrder(r.Context(), u.ID, name, quantity); err != nil {
 		return err
 	}
 	return a.redirect(w, r, "/orders", "Přidáno na seznam: "+name+".")

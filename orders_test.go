@@ -40,6 +40,26 @@ func TestOrders(t *testing.T) {
 		t.Error(page)
 	}
 
+	// how much is optional, and it is a part of what the author pays for
+	p.post("/orders", "name", "Vejce", "quantity", " 10  kusů ")
+	open, _, _ := e.store.Orders(ctx)
+	eggs := open[2]
+	if eggs.Quantity != "10 kusů" || open[0].Quantity != "" {
+		t.Error(open)
+	}
+	if _, _, page := v.get("/orders"); !strings.Contains(page, "<strong>Vejce</strong><span>10 kusů</span>") {
+		t.Error("the quantity is not on the list")
+	}
+	if _, err := e.store.BuyOrders(ctx, &User{ID: eva, Name: "Eva"}, []Purchase{{eggs.ID, 5000}}); err != nil {
+		t.Fatal(err)
+	}
+	if txs, _ := e.store.Transactions(ctx, petr, 0, 1); txs[0].Name != "Vejce, 10 kusů" {
+		t.Error(txs[0].Name)
+	}
+	v.post("/orders/return", "id", fmt.Sprint(eggs.ID))
+	p.post("/orders/delete", "id", fmt.Sprint(eggs.ID))
+	e.balance(petr, 0)
+
 	// only the author and admins delete
 	v.post("/orders/delete", "id", milk)
 	count(2, 0)
@@ -130,7 +150,7 @@ func TestOrderIsBoughtOnce(t *testing.T) {
 		}
 		buyers = append(buyers, u)
 	}
-	if err := e.store.AddOrder(ctx, petr, "Mléko"); err != nil {
+	if err := e.store.AddOrder(ctx, petr, "Mléko", ""); err != nil {
 		t.Fatal(err)
 	}
 	open, _, _ := e.store.Orders(ctx)

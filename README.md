@@ -180,10 +180,9 @@ on dark backgrounds too; in `favicon.svg` the outline is thicker, because icons 
 - **Mlsník and drinks**: admins add, edit and remove them in **Admin → Mlsník**. Past purchases keep
   their name and price. A new drink gets a QR code in **Admin → QR kódy**. Editing a drink keeps its code,
   but the printed name and price get out of date.
-- **Lunches**: admins add, edit and remove them in **Admin → Obědy**, and set the price there, which is
-  the same for all of them. `lunch` in `prices.json` is only the price for the first start. `lunches.json` is, like the
-  items of Mlsník, only used at the first start. Editing a lunch keeps its bookings, removing it
-  removes them too. Lunches already paid for are not affected.
+- **Lunches**: admins add, edit and remove them in **Admin → Obědy**. The price is the same for all of
+  them and is set in **Admin → Mlsník**. Editing a lunch keeps its bookings, removing it removes them too.
+  Lunches already paid for are not affected.
 - **Balance**: negative means the person owes money. A database trigger updates it with every
   transaction. When someone pays you, add it on their page in **Admin → Uživatelé**.
 - **QR codes**: print them from **Admin → QR kódy**. Scanning buys at once. Someone who is logged
@@ -215,7 +214,7 @@ on dark backgrounds too; in `favicon.svg` the outline is thicker, because icons 
   or on the user's page. A shared payment is edited as a whole, a sauna visit by its times.
 - **Split**: the payer gets the whole amount as credit and everyone taking part, including the
   payer, is charged their share. The payer can undo it for 10 minutes.
-- **Shopping list** (**Nákup**): anyone writes what they need, everyone sees it, and only the author or
+- **Shopping list** (**Nákup**): anyone writes what they need and how much, everyone sees it, and only the author or
   an admin can delete it. Whoever buys something ticks it and fills in the price: they get it credited
   and the author is charged, like for a split payment. It can be put back on the list for 10 minutes, later by
   an admin. Undoing or removing the payment puts it back as well.

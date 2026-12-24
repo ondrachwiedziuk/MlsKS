@@ -574,15 +574,15 @@ func TestLunchPrice(t *testing.T) {
 	user, admin := e.loggedIn("Petr"), e.loggedIn("Boss")
 	user.get("/qr/lunch")
 	e.balance(id, -9000)
-	if _, status, _ := user.post("/admin/lunches/price", "price", "1"); status != 404 {
+	if _, status, _ := user.post("/admin/mlsnik/lunch", "price", "1"); status != 404 {
 		t.Error("a user changed the price:", status)
 	}
 	for _, bad := range []string{"", "0", "-5", "abc"} {
-		if _, _, page := admin.post("/admin/lunches/price", "price", bad); !strings.Contains(page, `class="flash bad"`) {
+		if _, _, page := admin.post("/admin/mlsnik/lunch", "price", bad); !strings.Contains(page, `class="flash bad"`) {
 			t.Error("accepted", bad)
 		}
 	}
-	if _, _, page := admin.post("/admin/lunches/price", "price", "95,50"); !strings.Contains(page, `value="95,50"`) {
+	if _, _, page := admin.post("/admin/mlsnik/lunch", "price", "95,50"); !strings.Contains(page, `value="95,50"`) {
 		t.Error(page)
 	}
 	e.balance(id, -9000) // what was paid stays

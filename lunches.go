@@ -211,7 +211,6 @@ type adminLunchesData struct {
 	Rows            []lunchForm
 	New             lunchForm
 	Error, NewError string
-	Price           Money
 }
 
 func (f lunchForm) parse() (Lunch, error) {
@@ -251,9 +250,6 @@ func (a *App) showLunches(w http.ResponseWriter, r *http.Request, u *User, d adm
 	}
 	bookings, err := a.store.Bookings(r.Context())
 	if err != nil {
-		return err
-	}
-	if d.Price, err = a.store.Price(r.Context(), lunchPrice); err != nil {
 		return err
 	}
 	typed := map[string]lunchForm{}

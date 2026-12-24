@@ -5,6 +5,10 @@
 {{end}}
 {{define "content"}}
 <h1>Oběd</h1>
+<div class="actions"><a class="button" href="/buy/lunch">Zaplatit oběd</a></div>
+<p>Přihláška nic nestojí. {{money .Data.Price}} zaplatíš až u oběda, tady nebo naskenováním QR kódu.</p>
+
+<h2>Přihlášky</h2>
 {{range .Data.Open}}
 <article class="lunch">
   <h2>{{.Name}}</h2>
@@ -19,10 +23,6 @@
 {{else}}
 <p class="empty">Teď není žádný oběd, na který se dá přihlásit.</p>
 {{end}}
-
-<h2>Zaplatit oběd</h2>
-<p>Přihláška nic nestojí. {{money .Data.Price}} zaplatíš až u oběda, naskenováním QR kódu nebo tady.</p>
-<p><a class="button plain" href="/buy/lunch">Zaplatit oběd</a></p>
 
 {{if .Data.Closed}}
 <h2>Uzavřené přihlášky</h2>

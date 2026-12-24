@@ -16,7 +16,7 @@ Přihlásíš se do ní na adrese {{.Address}}. Až přijedeš na akci, odškrtn
 Obědy
 -----
 
-Zatímco u večeře můžeš očekávat, že na tebe bude vždy čekat, obědy jsou na tvou vlastní zodpovědnost. Abychom ti to usnadnili, někteří lidé jsou hodní a umožní ti si přihlásit oběd na daný den přes MlsKS. Ovšem je třeba to udělat ještě před nákupem, aby jídla bylo tak akorát. Přihláška je nezávazná, ale znamená to, že máš garantovanou porci. Když se nepřihlásíš předem, musíš počkat, co na tebe zbyde. Cena oběda je fixní, tj. {{.Lunch}}.
+Zatímco u večeře můžeš očekávat, že na tebe bude vždy čekat, obědy jsou na tvou vlastní zodpovědnost. Abychom ti to usnadnili, někteří lidé jsou hodní a umožní ti si přihlásit oběd na daný den přes MlsKS. Ovšem je třeba to udělat ještě před nákupem, aby jídla bylo tak akorát. Přihláška je nezávazná, ale znamená to, že máš garantovanou porci. Když se nepřihlásíš předem, musíš počkat, co na tebe zbyde. Cena oběda je fixní, tj. {{.Lunch}}. Oběd se platí až při výdeji: buď zmáčkneš tlačítko Zaplatit oběd, nebo naskenuješ QR kód, co bude u kuchyně.
 
 Služby v kuchyni fungují následovně: služby na snídani a večeři jsou řízeny centrálně, každý se na místě upíše, kterých služeb se zúčastní. Služba se zodpovídá Kačce Vokálové, tvoje služba začíná dojedením večeře a končí, až Kačka řekne. Výjimku mají garanti večeří, těm je služba odpuštěna, páč dělají velkou službu pro všechny <3. S úklidem oběda však pomůže každý, kdo se podílel na konzumaci, avšak ne na produkci. Kuchyně musí být čistá, aby bylo možné vařit večeři. Stejně tak, pokud si budeš dělat něco svého, musíš si po sobě také uklidit.
 

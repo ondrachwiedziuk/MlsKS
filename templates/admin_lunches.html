@@ -3,11 +3,6 @@
 <h1>Obědy</h1>
 {{with .Data}}
 <div class="items">
-<form method="post" action="/admin/lunches/price" class="price">
-  <label>Cena oběda, stejná pro všechny <input type="text" name="price" value="{{.Price}}" required inputmode="decimal" autocomplete="off"></label>
-  <button>Uložit cenu</button>
-</form>
-<h2>Nabídka</h2>
 {{with .Error}}<p class="flash bad" role="alert">{{.}}</p>{{end}}
 {{if .Rows}}
 <form method="post" action="/admin/lunches">
