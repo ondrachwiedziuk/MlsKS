@@ -397,7 +397,11 @@ type qrCode struct {
 
 func (a *App) qrCodes(ctx context.Context) ([]qrCode, error) {
 	c := a.catalog.Get()
-	lunch, err := a.store.LunchPrice(ctx)
+	lunch, err := a.store.Price(ctx, lunchPrice)
+	if err != nil {
+		return nil, err
+	}
+	sauna, err := a.store.Price(ctx, saunaPrice)
 	if err != nil {
 		return nil, err
 	}
@@ -411,7 +415,7 @@ func (a *App) qrCodes(ctx context.Context) ([]qrCode, error) {
 	}
 	codes = append(codes,
 		qrCode{Title: "Sauna – zapnutí", Note: "Naskenuj, když ji zapínáš", Path: "/qr/sauna/heat"},
-		qrCode{Title: "Sauna – vstup", Note: price(c.SaunaPerHour) + "/h pro všechny dohromady", Path: "/qr/sauna/enter"},
+		qrCode{Title: "Sauna – vstup", Note: price(sauna) + "/h pro všechny dohromady", Path: "/qr/sauna/enter"},
 		qrCode{Title: "Sauna – odchod", Note: "Naskenuj při odchodu", Path: "/qr/sauna/leave"},
 		qrCode{Title: "Oběd", Note: price(lunch), Path: "/qr/lunch"})
 	for i := range codes {

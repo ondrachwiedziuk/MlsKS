@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -128,7 +129,10 @@ func saunaSessions(visits []*Visit, heats []*Heat, now time.Time) (sessions []*S
 
 // divide sets the prices. They always add up to the cost of the whole heating.
 func (s *Session) divide(now time.Time) {
-	perSecond := float64(s.Visits[0].PerHour) / 3600
+	// The visit noted first decides the price, so adding an earlier one after a change of
+	// the price does not change what the others already paid.
+	oldest := slices.MinFunc(s.Visits, func(a, b *Visit) int { return cmp.Compare(a.ID, b.ID) })
+	perSecond := float64(oldest.PerHour) / 3600
 	var times []time.Time
 	for _, v := range s.Visits {
 		times = append(times, v.From, v.end(now))
@@ -567,10 +571,10 @@ func (s *Store) CancelHeat(ctx context.Context, heat int64) error {
 }
 
 // adoptSaunaPrice gives a price to visits that were open during the update from the version
-// that did not divide the cost. schema.sql cannot do it, because it does not know the price.
-func (s *Store) adoptSaunaPrice(ctx context.Context, perHour Money) error {
+// that did not divide the cost. schema.sql cannot do it, because it runs before the price is known.
+func (s *Store) adoptSaunaPrice(ctx context.Context) error {
 	_, err := s.db.Exec(ctx, `INSERT INTO sauna_visits (transaction_id, came, per_hour, entered_by)
-		SELECT id, created_at, $1, user_id FROM transactions WHERE kind = 'sauna_open'
-		ON CONFLICT DO NOTHING`, perHour)
+		SELECT t.id, t.created_at, p.price, t.user_id FROM transactions t, prices p
+		WHERE t.kind = 'sauna_open' AND p.name = $1 ON CONFLICT DO NOTHING`, saunaPrice)
 	return err
 }

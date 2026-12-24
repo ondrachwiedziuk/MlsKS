@@ -101,7 +101,7 @@ func (a *App) item(r *http.Request, kind, code string) (Item, error) {
 		return a.store.MlsnikItem(r.Context(), code)
 	}
 	if kind == "lunch" && code == "" {
-		price, err := a.store.LunchPrice(r.Context())
+		price, err := a.store.Price(r.Context(), lunchPrice)
 		return Item{Name: "Oběd", Price: price}, err
 	}
 	item, ok := a.catalog.Get().Item(kind, code)
@@ -228,7 +228,7 @@ func (a *App) lunch(w http.ResponseWriter, r *http.Request, u *User) error {
 	if err != nil {
 		return err
 	}
-	price, err := a.store.LunchPrice(r.Context())
+	price, err := a.store.Price(r.Context(), lunchPrice)
 	if err != nil {
 		return err
 	}

@@ -125,7 +125,10 @@ func newEnv(t *testing.T) *env {
 	if err := store.ImportLunches(ctx, e.dir); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.ImportLunchPrice(ctx, catalog.Get().LunchPrice); err != nil {
+	if err := store.ImportPrice(ctx, lunchPrice, catalog.Get().LunchPrice); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.ImportPrice(ctx, saunaPrice, catalog.Get().SaunaPerHour); err != nil {
 		t.Fatal(err)
 	}
 	app, err := newApp(store, catalog, &Mailer{}, "http://mlsks.test", e.dir)
@@ -523,10 +526,10 @@ func TestLunchPrice(t *testing.T) {
 	user.get("/qr/lunch")
 	e.balance(id, -18550)
 	// a restart does not bring back the price from the file
-	if err := e.store.ImportLunchPrice(ctx, 9000); err != nil {
+	if err := e.store.ImportPrice(ctx, lunchPrice, 9000); err != nil {
 		t.Error(err)
 	}
-	if p, _ := e.store.LunchPrice(ctx); p != 9550 {
+	if p, _ := e.store.Price(ctx, lunchPrice); p != 9550 {
 		t.Error(p)
 	}
 }

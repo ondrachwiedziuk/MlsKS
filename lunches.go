@@ -121,31 +121,6 @@ func (s *Store) ImportLunches(ctx context.Context, dir string) error {
 	})
 }
 
-// ImportLunchPrice takes over the price from prices.json, unless there already is one.
-func (s *Store) ImportLunchPrice(ctx context.Context, price Money) error {
-	if price > 0 {
-		_, err := s.db.Exec(ctx, `INSERT INTO prices (name, price) VALUES ('lunch', $1) ON CONFLICT DO NOTHING`, price)
-		return err
-	}
-	if _, err := s.LunchPrice(ctx); errors.Is(err, errNotFound) {
-		return errors.New("prices.json: lunch must be set for the first start")
-	} else if err != nil {
-		return err
-	}
-	return nil
-}
-
-// LunchPrice is the same for all lunches.
-func (s *Store) LunchPrice(ctx context.Context) (price Money, err error) {
-	err = s.db.QueryRow(ctx, `SELECT price FROM prices WHERE name = 'lunch'`).Scan(&price)
-	return
-}
-
-func (s *Store) SetLunchPrice(ctx context.Context, price Money) error {
-	_, err := s.db.Exec(ctx, `UPDATE prices SET price = $1 WHERE name = 'lunch'`, price)
-	return err
-}
-
 func insertLunch(ctx context.Context, tx pgx.Tx, l Lunch) error {
 	_, err := tx.Exec(ctx, `INSERT INTO lunches (id, name, cook, day, book_until) VALUES ($1, $2, $3, $4, $5)`, l.ID, l.Name, l.Cook, l.Day, l.Deadline)
 	return err
@@ -278,7 +253,7 @@ func (a *App) showLunches(w http.ResponseWriter, r *http.Request, u *User, d adm
 	if err != nil {
 		return err
 	}
-	if d.Price, err = a.store.LunchPrice(r.Context()); err != nil {
+	if d.Price, err = a.store.Price(r.Context(), lunchPrice); err != nil {
 		return err
 	}
 	typed := map[string]lunchForm{}
@@ -302,28 +277,6 @@ func (a *App) showLunches(w http.ResponseWriter, r *http.Request, u *User, d adm
 		status = http.StatusBadRequest
 	}
 	return a.render(w, r, u, status, "admin_lunches", "Úprava obědů", d)
-}
-
-func (a *App) adminLunchPrice(w http.ResponseWriter, r *http.Request, u *User) error {
-	price, err := ParseMoney(strings.TrimSpace(r.PostFormValue("price")))
-	if err != nil {
-		return a.redirectBad(w, r, "/admin/lunches", "Cena oběda: "+err.Error()+".")
-	}
-	if price == 0 {
-		return a.redirectBad(w, r, "/admin/lunches", "Cena oběda musí být vyšší než nula.")
-	}
-	old, err := a.store.LunchPrice(r.Context())
-	if err != nil {
-		return err
-	}
-	if price == old {
-		return a.redirect(w, r, "/admin/lunches", "Nic se nezměnilo.")
-	}
-	if err := a.store.SetLunchPrice(r.Context(), price); err != nil {
-		return err
-	}
-	log.Printf("admin %d changed the price of lunch from %s to %s", u.ID, old, price)
-	return a.redirect(w, r, "/admin/lunches", "Cena oběda je změněná. Na vytištěném QR kódu zůstala stará, proto ho vytiskni znovu.")
 }
 
 func (a *App) adminAddLunch(w http.ResponseWriter, r *http.Request, u *User) error {

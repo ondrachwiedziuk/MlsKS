@@ -117,6 +117,7 @@ type adminMlsnikData struct {
 	Rows            []itemRow
 	New             itemRow
 	Error, NewError string
+	Sauna           Money // price per hour, which is here because it needs no page of its own
 }
 
 func (a *App) adminMlsnik(w http.ResponseWriter, r *http.Request, u *User) error {
@@ -133,6 +134,10 @@ func (a *App) showMlsnik(w http.ResponseWriter, r *http.Request, u *User, d admi
 		for _, it := range items {
 			d.Rows = append(d.Rows, itemRow{Code: it.Code, Name: it.Name, Price: it.Price.String()})
 		}
+	}
+	var err error
+	if d.Sauna, err = a.store.Price(r.Context(), saunaPrice); err != nil {
+		return err
 	}
 	status := http.StatusOK
 	if d.Error != "" || d.NewError != "" {

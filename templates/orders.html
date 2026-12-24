@@ -1,0 +1,43 @@
+{{define "content"}}
+<h1>Nákup</h1>
+<form method="post" action="/orders" class="order-new">
+  <label>Co potřebuješ koupit? <input name="name" required maxlength="200" autocomplete="off"></label>
+  <button>Přidat</button>
+</form>
+
+{{with .Data}}
+<form id="delete" method="post" action="/orders/delete"></form>
+<form id="return" method="post" action="/orders/return"></form>
+<h2>Na seznamu</h2>
+{{with .Error}}<p class="flash bad" role="alert">{{.}}</p>{{end}}
+{{if .Open}}
+<p class="note">Koupíš něco? Zaškrtni to a vyplň cenu. Připíše se ti a naúčtuje se tomu, kdo si to objednal.</p>
+<form method="post" action="/orders/bought">
+  <ul class="orders">
+    {{range .Open}}
+    <li>
+      <label class="tick"><input type="checkbox" name="bought_{{.ID}}" value="yes"{{if .Ticked}} checked{{end}}>
+        <span class="what"><strong>{{.Name}}</strong><small>{{.UserName}}{{if .Mine}} (ty){{end}}, {{when .CreatedAt}}</small></span></label>
+      {{if .CanDelete}}<button form="delete" name="id" value="{{.ID}}" class="plain small" aria-label="Smazat: {{.Name}}">Smazat</button>{{end}}
+      <label class="cost">Cena{{if .Mine}} (nepovinná){{end}} <input type="text" name="price_{{.ID}}" value="{{.Typed}}" inputmode="decimal" autocomplete="off"></label>
+    </li>
+    {{end}}
+  </ul>
+  <div class="actions"><button>Uložit koupené</button></div>
+</form>
+{{else}}<p class="empty">Na seznamu teď nic není.</p>{{end}}
+
+{{if .Bought}}
+<h2>Koupené</h2>
+<ul class="orders">
+  {{range .Bought}}
+  <li>
+    <span class="what"><strong>{{.Name}}</strong><small>Pro: {{.UserName}}{{if .Mine}} (ty){{end}}<br>Kdo koupil: {{.BuyerName}}, {{when .BoughtAt}}</small></span>
+    <span class="amount">{{if .Price}}{{money .Price}}{{end}}{{if .CanReturn}}<button form="return" name="id" value="{{.ID}}" class="plain small" aria-label="Vrátit na seznam: {{.Name}}">Vrátit</button>{{end}}</span>
+  </li>
+  {{end}}
+</ul>
+<p class="note">Omylem zaškrtnutou věc můžeš do 10 minut vrátit na seznam. Později ti pomůže správce.</p>
+{{end}}
+{{end}}
+{{end}}

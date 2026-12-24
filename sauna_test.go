@@ -368,6 +368,59 @@ func TestSaunaUnderConcurrency(t *testing.T) {
 	}
 }
 
+func TestSaunaPriceChange(t *testing.T) {
+	e := newEnv(t) // 60 Kč per hour
+	ctx := context.Background()
+	petr, eva := e.addUser("Petr", false), e.addUser("Eva", false)
+	e.addUser("Boss", true)
+	p, admin := e.loggedIn("Petr"), e.loggedIn("Boss")
+	noon := time.Now().Add(-8 * time.Hour).Truncate(time.Minute)
+	add := func(user int64, from, to int) {
+		t.Helper()
+		clock := func(m int) string { return formatInput(noon.Add(time.Duration(m) * time.Minute)) }
+		if _, status, page := p.post("/sauna/new", "from", clock(from), "to", clock(to), "person", fmt.Sprint(user)); status != 200 {
+			t.Fatal(page)
+		}
+	}
+	add(petr, 0, 60)
+	e.balance(petr, -9000)
+
+	if _, status, _ := p.post("/admin/mlsnik/sauna", "price", "1"); status != 404 {
+		t.Error("a user changed the price:", status)
+	}
+	for _, bad := range []string{"", "0", "-5", "abc"} {
+		if _, _, page := admin.post("/admin/mlsnik/sauna", "price", bad); !strings.Contains(page, `class="flash bad"`) {
+			t.Error("accepted", bad)
+		}
+	}
+	if path, _, page := admin.post("/admin/mlsnik/sauna", "price", "120"); path != "/admin/mlsnik" || !strings.Contains(page, `value="120"`) {
+		t.Error(path, page)
+	}
+	e.balance(petr, -9000)
+	if _, _, page := p.get("/sauna"); !strings.Contains(page, "120\u00a0Kč") {
+		t.Error("the page has another price")
+	}
+	if _, _, page := admin.get("/admin/qr"); !strings.Contains(page, "120 Kč/h") {
+		t.Error("the QR code has another price")
+	}
+
+	// somebody noted later, but there earlier, does not make the old heating more expensive
+	add(eva, -60, 0)
+	e.balance(petr, -(1500 + 6000))
+	e.balance(eva, -(1500 + 6000))
+	add(petr, 200, 260) // the next heating costs the new price
+	e.balance(petr, -(7500 + 6000 + 12000))
+	if err := e.store.ImportPrice(ctx, saunaPrice, 6000); err != nil {
+		t.Error(err)
+	}
+	if price, _ := e.store.Price(ctx, saunaPrice); price != 12000 {
+		t.Error("the file changed the price back:", price)
+	}
+	if err := e.store.ImportPrice(ctx, "nothing", 0); err == nil {
+		t.Error("started without a price")
+	}
+}
+
 // ---- corrections by admins ----
 
 func TestAdminEditsTransactions(t *testing.T) {

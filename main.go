@@ -69,10 +69,13 @@ func run() error {
 	if err := store.ImportLunches(ctx, dataDir); err != nil {
 		return err
 	}
-	if err := store.ImportLunchPrice(ctx, catalog.Get().LunchPrice); err != nil {
+	if err := store.ImportPrice(ctx, lunchPrice, catalog.Get().LunchPrice); err != nil {
 		return err
 	}
-	if err := store.adoptSaunaPrice(ctx, catalog.Get().SaunaPerHour); err != nil {
+	if err := store.ImportPrice(ctx, saunaPrice, catalog.Get().SaunaPerHour); err != nil {
+		return err
+	}
+	if err := store.adoptSaunaPrice(ctx); err != nil {
 		return err
 	}
 	go func() {

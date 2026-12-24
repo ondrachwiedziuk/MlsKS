@@ -75,7 +75,7 @@ small { display: block; color: var(--muted); font-size: .85rem; }
 }
 .main a {
   flex: 1; display: grid; place-items: center; height: 60px;
-  color: var(--on-red); font-size: .9rem; font-weight: 600; text-decoration: none;
+  color: var(--on-red); font-size: clamp(.74rem, 3.5vw, .9rem); font-weight: 600; text-decoration: none;
 }
 .main a[aria-current] { background: var(--red); }
 .sub { display: flex; flex-wrap: wrap; gap: 0 20px; margin-bottom: 20px; }
@@ -162,6 +162,19 @@ legend { padding: 0; font-weight: 600; margin-bottom: 5px; }
 .lunch p { margin-bottom: 12px; }
 .lunch form { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
 
+/* shopping list */
+.order-new { display: flex; align-items: end; gap: 12px; }
+.order-new label { flex: 1; min-width: 0; }
+.orders { list-style: none; margin: 0 0 16px; padding: 0; }
+.orders li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 10px 0; border-top: 1px solid var(--line); }
+.orders li > .what, .orders .tick { flex: 1; min-width: 0; }
+.orders .tick { display: flex; align-items: center; gap: 12px; min-height: 44px; font-weight: 400; cursor: pointer; }
+.orders .cost { display: none; flex-basis: 100%; padding-left: 34px; }
+.orders li:has(.tick :checked) .cost { display: block; }
+.orders .cost input[type=text] { max-width: 160px; text-align: right; }
+.orders .amount { display: flex; align-items: center; gap: 12px; }
+button.small { min-height: 40px; padding: 5px 14px; font-size: .92rem; }
+
 /* sauna */
 .heating { padding: 14px 0 6px; border-top: 2px solid var(--edge); }
 .heating h3 + p { margin: 2px 0 10px; }
@@ -175,6 +188,7 @@ summary { padding: 10px 0; cursor: pointer; font-weight: 600; }
 details ol { margin: 0 0 8px; }
 
 /* admin */
+.price + .note { margin-top: 12px; }
 .price { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; }
 .price input[type=text] { width: 140px; text-align: right; }
 .items { max-width: 640px; }

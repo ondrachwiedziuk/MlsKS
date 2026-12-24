@@ -404,6 +404,9 @@ func (s *Store) SaveShared(ctx context.Context, paid Transaction, shares []Share
 		if _, err := tx.Exec(ctx, `DELETE FROM transactions WHERE ref = $1 AND kind = 'shared' AND NOT user_id = ANY($2)`, paid.Ref, keep); err != nil {
 			return err
 		}
+		if _, err := tx.Exec(ctx, `UPDATE orders SET price = $2 WHERE 'order-' || id = $1`, paid.Ref, total); err != nil {
+			return err
+		}
 		note := sharedNote(paid.UserName, paid.Description)
 		for _, sh := range shares {
 			tag, err := tx.Exec(ctx, `UPDATE transactions SET name = $3, description = $4, amount = $5, created_at = $6, edited_at = now()
@@ -438,7 +441,11 @@ func removeShared(ctx context.Context, tx pgx.Tx, ref string) error {
 	if _, err := lockUsers(ctx, tx, ids); err != nil {
 		return err
 	}
-	_, err = tx.Exec(ctx, `DELETE FROM transactions WHERE ref = $1 AND kind IN ('shared', 'shared_paid')`, ref)
+	if _, err := tx.Exec(ctx, `DELETE FROM transactions WHERE ref = $1 AND kind IN ('shared', 'shared_paid')`, ref); err != nil {
+		return err
+	}
+	// If it was for something from the shopping list, it has to be bought again.
+	_, err = tx.Exec(ctx, `UPDATE orders SET bought_by = NULL, bought_at = NULL, price = 0 WHERE 'order-' || id = $1`, ref)
 	return err
 }
 
@@ -527,6 +534,14 @@ type Share struct {
 // AddShared credits the payer with the total and charges everyone their share.
 // ref makes a repeated submit of the same form return errDuplicate.
 func (s *Store) AddShared(ctx context.Context, payer *User, ref, name, description string, shares []Share) (id int64, err error) {
+	err = pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		id, err = addShared(ctx, tx, payer, ref, name, description, shares)
+		return err
+	})
+	return
+}
+
+func addShared(ctx context.Context, tx pgx.Tx, payer *User, ref, name, description string, shares []Share) (id int64, err error) {
 	ids := []int64{payer.ID}
 	var total Money
 	for _, sh := range shares {
@@ -535,29 +550,26 @@ func (s *Store) AddShared(ctx context.Context, payer *User, ref, name, descripti
 			ids = append(ids, sh.UserID)
 		}
 	}
-	err = pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
-		active, err := lockUsers(ctx, tx, ids)
-		if err != nil {
-			return err
+	active, err := lockUsers(ctx, tx, ids)
+	if err != nil {
+		return 0, err
+	}
+	if active != len(ids) {
+		return 0, errGone
+	}
+	err = tx.QueryRow(ctx, insertTransaction+`RETURNING id`,
+		payer.ID, "shared_paid", ref, name, description, false, total).Scan(&id)
+	if isUnique(err, "one_payer_per_shared") {
+		return 0, errDuplicate
+	}
+	if err != nil {
+		return 0, err
+	}
+	note := sharedNote(payer.Name, description)
+	for _, sh := range shares {
+		if _, err := tx.Exec(ctx, insertTransaction, sh.UserID, "shared", ref, name, note, false, -sh.Amount); err != nil {
+			return 0, err
 		}
-		if active != len(ids) {
-			return errGone
-		}
-		err = tx.QueryRow(ctx, insertTransaction+`RETURNING id`,
-			payer.ID, "shared_paid", ref, name, description, false, total).Scan(&id)
-		if isUnique(err, "one_payer_per_shared") {
-			return errDuplicate
-		}
-		if err != nil {
-			return err
-		}
-		note := sharedNote(payer.Name, description)
-		for _, sh := range shares {
-			if _, err := tx.Exec(ctx, insertTransaction, sh.UserID, "shared", ref, name, note, false, -sh.Amount); err != nil {
-				return err
-			}
-		}
-		return nil
-	})
-	return
+	}
+	return id, nil
 }

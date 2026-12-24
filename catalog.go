@@ -3,7 +3,6 @@ package main
 import (
 	"bytes"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"log"
 	"os"
@@ -23,8 +22,8 @@ type Catalog struct {
 	Currency     string `json:"currency"`
 	Mlsnik       []Item `json:"mlsnik"` // only for the first start, see mlsnik.go
 	Bezinka      []Item `json:"bezinka"`
-	SaunaPerHour Money  `json:"sauna_per_hour"`
-	LunchPrice   Money  `json:"lunch"` // only for the first start, see lunches.go
+	SaunaPerHour Money  `json:"sauna_per_hour"` // only for the first start, see prices.go
+	LunchPrice   Money  `json:"lunch"`          // only for the first start, see prices.go
 }
 
 // Item finds a drink; kind is also the kind of the resulting transaction.
@@ -59,9 +58,6 @@ func loadCatalog(dir string) (*Catalog, error) {
 	c := &Catalog{Currency: "Kč"}
 	if err := readJSON(filepath.Join(dir, "prices.json"), c); err != nil {
 		return nil, err
-	}
-	if c.SaunaPerHour <= 0 {
-		return nil, errors.New("prices.json: sauna_per_hour must be set")
 	}
 	for _, items := range [][]Item{c.Mlsnik, c.Bezinka} {
 		seen := map[string]bool{}

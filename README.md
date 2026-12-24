@@ -33,7 +33,7 @@ These are the files you need. The commands above create the first four; you edit
 | File | Needed | What it is for |
 | --- | --- | --- |
 | `.env` | yes | Address, passwords, first admin and mail server |
-| `data/prices.json` | yes | Drinks, the price of sauna, and the first items of Mlsník and price of lunch |
+| `data/prices.json` | yes | Drinks, and for the first start the items of Mlsník and the prices of sauna and lunch |
 | `data/lunches.json` | no | The first lunches to book |
 | `data/printers.json` | no | Bluetooth label printers |
 | `docker-compose.yml`, `Dockerfile` | yes | Come with the code and work as they are |
@@ -163,7 +163,8 @@ Then open http://localhost:8080. Besides the settings above there are `LISTEN` (
 Changes apply immediately, without a restart. If a file is broken, the app logs the
 problem and keeps using the last good version.
 
-- `prices.json`: the drinks, the sauna per hour (for everyone together). The `code` of a drink is
+- `prices.json`: the drinks. The rest (`mlsnik`, `sauna_per_hour`, `lunch`) is only read at the first
+  start; then use the **Admin** menu. The `code` of a drink is
   part of its QR code, so do not change it after printing.
 - `lunches.json`: optional, only read at the first start; then use **Admin → Obědy**. Fields: `name`,
   `cook`, `date` of the lunch such as `2027-01-12`, `book_until`. The deadline is `2027-01-11 18:00`, or `2027-01-11` for the end of that day.
@@ -192,7 +193,8 @@ on dark backgrounds too; in `favicon.svg` the outline is thicker, because icons 
   This needs Linux, and the printer must be paired with the computer where MlsKS runs. If the app runs
   elsewhere, use **Stáhnout štítek** (download label) and print the picture from a computer near the printer. In Docker,
   Bluetooth only works with host networking, which is how the `docker run` example above starts it. Darkness and speed are constants in `printer.go`.
-- **Sauna**: `sauna_per_hour` is the price for the whole sauna, not per person. Every minute is paid
+- **Sauna**: the price per hour, set in **Admin → Mlsník**, is for the whole sauna, not per person. A new
+  price applies from the next heating. Every minute is paid
   equally by those who are inside. Preheating, and breaks when nobody is inside, are paid equally by
   everyone who came to that heating.
   - Whoever turns the sauna on scans a code or presses **Zapínám saunu**; preheating ends with the
@@ -207,6 +209,10 @@ on dark backgrounds too; in `favicon.svg` the outline is thicker, because icons 
   or on the user's page. A shared payment is edited as a whole, a sauna visit by its times.
 - **Split**: the payer gets the whole amount as credit and everyone taking part, including the
   payer, is charged their share. The payer can undo it for 10 minutes.
+- **Shopping list** (**Nákup**): anyone writes what they need, everyone sees it, and only the author or
+  an admin can delete it. Whoever buys something ticks it and fills in the price: they get it credited
+  and the author is charged, like for a split payment. It can be put back on the list for 10 minutes, later by
+  an admin. Undoing or removing the payment puts it back as well.
 - **Dark mode** follows the device. **Účet → Vzhled** changes it for the current device.
 - **Removed users** cannot log in and disappear from lists, but their transactions stay.
   People can remove their own account only with a zero balance.

@@ -27,6 +27,13 @@
   </div>
   <div class="actions"><button>Přidat</button></div>
 </form>
+
+<h2>Sauna</h2>
+<form method="post" action="/admin/mlsnik/sauna" class="price">
+  <label>Cena za hodinu, pro všechny dohromady <input type="text" name="price" value="{{.Sauna}}" required inputmode="decimal" autocomplete="off"></label>
+  <button>Uložit cenu</button>
+</form>
+<p class="note">Nová cena platí pro další topení. To, které už běží, a všechna minulá se počítají za původní cenu.</p>
 </div>
 {{end}}
 {{end}}

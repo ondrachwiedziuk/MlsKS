@@ -31,6 +31,10 @@ func (a *App) sauna(w http.ResponseWriter, r *http.Request, u *User) error {
 	if err != nil {
 		return err
 	}
+	price, err := a.store.Price(r.Context(), saunaPrice)
+	if err != nil {
+		return err
+	}
 	now := time.Now()
 	d := struct {
 		PerHour    Money
@@ -44,7 +48,7 @@ func (a *App) sauna(w http.ResponseWriter, r *http.Request, u *User) error {
 		WarmUntil  *time.Time
 		Current    *sessionRow
 		Older      []sessionRow
-	}{PerHour: a.catalog.Get().SaunaPerHour, Cap: formatDuration(saunaCap), Break: formatDuration(saunaBreak),
+	}{PerHour: price, Cap: formatDuration(saunaCap), Break: formatDuration(saunaBreak),
 		Guess: formatDuration(defaultPreheat), Waiting: waiting}
 	if waiting != nil {
 		d.WaitingFor = formatDuration(now.Sub(waiting.Start))
@@ -78,7 +82,11 @@ func (a *App) sauna(w http.ResponseWriter, r *http.Request, u *User) error {
 }
 
 func (a *App) saunaEnter(w http.ResponseWriter, r *http.Request, u *User) error {
-	err := a.store.EnterSauna(r.Context(), u.ID, a.catalog.Get().SaunaPerHour)
+	price, err := a.store.Price(r.Context(), saunaPrice)
+	if err != nil {
+		return err
+	}
+	err = a.store.EnterSauna(r.Context(), u.ID, price)
 	if errors.Is(err, errInside) {
 		return a.redirectBad(w, r, "/sauna", "V sauně už jsi.")
 	}
@@ -187,7 +195,11 @@ func (a *App) addVisits(r *http.Request, u *User, ids []int64) error {
 	if len(ids) == 0 {
 		return userError("Vyber aspoň jednoho člověka.")
 	}
-	return a.store.AddVisits(r.Context(), u.ID, ids, from, to, a.catalog.Get().SaunaPerHour)
+	price, err := a.store.Price(r.Context(), saunaPrice)
+	if err != nil {
+		return err
+	}
+	return a.store.AddVisits(r.Context(), u.ID, ids, from, to, price)
 }
 
 func formVisit(r *http.Request) (from time.Time, to *time.Time, err error) {
