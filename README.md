@@ -58,6 +58,9 @@ Put values with special characters in single quotes, for example `SMTP_PASSWORD=
 **Set up the mail server before you create accounts.** Without `SMTP_HOST`, the mails, including the
 passwords in them, are written to the app's log instead.
 
+The mail for new users is in `templates/welcome.txt`; rewrite it for your event before you build the app.
+The name, email, password, address and prices in `{{ }}` are filled in.
+
 Then put your prices in `data/`, and lunches if you already know them, see [below](#what-you-edit-in-data). Delete
 `data/printers.json` if you have no label printer.
 

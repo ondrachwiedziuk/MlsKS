@@ -7,10 +7,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"mime/quotedprintable"
 	"net"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
+	"net/mail"
 	"net/url"
 	"os"
 	"regexp"
@@ -751,6 +753,49 @@ func TestPrintLabel(t *testing.T) {
 	dialErr = errors.New("host is down")
 	if _, _, page := admin.post("/admin/qr/print", "printer", "OFFICE", "code", "/qr/lunch"); !strings.Contains(page, "se nepovedl") {
 		t.Error(page)
+	}
+}
+
+func TestWelcomeMail(t *testing.T) {
+	e := newEnv(t)
+	body, err := e.app.welcomeMail(context.Background(), "Jiří <O'Hara>", "jiri@example.org", "abcd-efgh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"Jméno: Jiří <O'Hara>\nMail: jiri@example.org\nHeslo: abcd-efgh\n", "na adrese http://mlsks.test/. Až",
+		"fixní, tj. 90 Kč.", "předběžně 60 Kč, takže", "Tvůj Karel Sedláček."} {
+		if !strings.Contains(body, want) {
+			t.Errorf("no %q in %s", want, body)
+		}
+	}
+	if strings.Contains(body, "{{") || strings.Contains(body, "<no value>") {
+		t.Error("something was not filled in")
+	}
+
+	// the long lines have to survive the encoding
+	msg, err := (&Mailer{from: "MlsKS <mlsks@example.org>"}).message("jiri@example.org", "Tvůj účet v MlsKS", body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var raw bytes.Buffer
+	if _, err := msg.WriteTo(&raw); err != nil {
+		t.Fatal(err)
+	}
+	for line := range strings.SplitSeq(raw.String(), "\r\n") {
+		if len(line) > 998 {
+			t.Error("a line too long for mail servers:", len(line))
+		}
+	}
+	parsed, err := mail.ReadMessage(&raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := parsed.Header.Get("Content-Transfer-Encoding"); got != "quoted-printable" {
+		t.Fatal(got)
+	}
+	decoded, err := io.ReadAll(quotedprintable.NewReader(parsed.Body))
+	if err != nil || strings.TrimSpace(strings.ReplaceAll(string(decoded), "\r\n", "\n")) != strings.TrimSpace(body) {
+		t.Errorf("the mail differs: %v\n%s", err, decoded)
 	}
 }
 

@@ -1,0 +1,40 @@
+Ahoj, účastníku SKS,
+
+tady máš informace k fungování MlsKS, aplikace na správu mlsníku na SKS.
+
+MlsKS
+-----
+
+Toto je všemocná aplikace, která bude řídit tvoji útratu na SKS. Zde jsou tvé přihlašovací údaje:
+
+Jméno: {{.Name}}
+Mail: {{.Email}}
+Heslo: {{.Password}}
+
+Přihlásíš se do ní na adrese {{.Address}}. Až přijedeš na akci, odškrtneš si v aplikaci svůj příjezd a tím provedeš check-in. Jakmile budeš odjíždět, provedeš check-out. Tím budeme vědět, kdy reálně na akci jsi.
+
+Obědy
+-----
+
+Zatímco u večeře můžeš očekávat, že na tebe bude vždy čekat, obědy jsou na tvou vlastní zodpovědnost. Abychom ti to usnadnili, někteří lidé jsou hodní a umožní ti si přihlásit oběd na daný den přes MlsKS. Ovšem je třeba to udělat ještě před nákupem, aby jídla bylo tak akorát. Přihláška je nezávazná, ale znamená to, že máš garantovanou porci. Když se nepřihlásíš předem, musíš počkat, co na tebe zbyde. Cena oběda je fixní, tj. {{.Lunch}}.
+
+Služby v kuchyni fungují následovně: služby na snídani a večeři jsou řízeny centrálně, každý se na místě upíše, kterých služeb se zúčastní. Služba se zodpovídá Kačce Vokálové, tvoje služba začíná dojedením večeře a končí, až Kačka řekne. Výjimku mají garanti večeří, těm je služba odpuštěna, páč dělají velkou službu pro všechny <3. S úklidem oběda však pomůže každý, kdo se podílel na konzumaci, avšak ne na produkci. Kuchyně musí být čistá, aby bylo možné vařit večeři. Stejně tak, pokud si budeš dělat něco svého, musíš si po sobě také uklidit.
+
+Sauna
+-----
+
+I letos se budeš moct saunit. Aby to nemusel Fak ručně počítat z mokrýho papíru, letos saunu obsluhuje MlsKS. Provoz sauny se dělí na 2 části: zahřívání a užívání. Čas zahřívání sauny je 1 hodina. Cena za zahřívání je rovnoměrně rozdělena mezi všechny, co se do vypnutí sauny objevili v sauně. Užívání se naopak dělí rovnoměrně mezi ty, co se zrovna v sauně nachází. Cena za hodinu saunění je předběžně {{.Sauna}}, takže se vyplatí do sauny chodit ve více lidech, avšak nejvíce v tolika, kolik se vejde ŠMFáků do sauny, doporučený počet je nejvýše 5.
+
+Pravidla pro používání sauny jsou následující: při příchodu i odchodu se musíš vysprchovat. Do sauny se nesmí v plavkách, pouze v ručníku. Pokud chceš jít na Evžena, tak pouze po předchozím konsentu, s varováním na vstupu a s pravidlem buď všichni, nebo nikdo. Saunu smí obsluhovat pouze proškolený účastník nebo org. V sauně se obvykle pobývá 10–20 minut, načež následuje podobně dlouhá venkovní přestávka, během které se schladíš a doplníš tekutiny. Saunové desatero bude u sauny vyvěšeno.
+
+Mlsník
+------
+
+Také běžné nákupy můžeš provádět pomocí mlsníku. Stačí, když odklikneš příslušnou položku v MlsKS. Můžeš si i objednat věci. To funguje tak, že vyplníš nabídku, ta se objeví veřejně. Takže kdokoli, kdo koupí tvoji věc, může danou věc odškrtnout a vyplnit cenu. Tím se ti započítá do mlsníku a ty dostaneš svoji vysněnou věc. Pokud se děje nějaká komplikovanější transakce, třeba hromadný nákup jízdenek, existuje funkce Rozdělit, kde vyplníš částku, co platíš, a lidi a částky, mezi které se to rozpočítá.
+
+Pokud máš nějaký dotaz ohledně fungování MlsKS, napiš Ondrovi na ondra@chwiedziuk.cz. Toto je automaticky generovaný e-mail.
+
+PS: Pokud máš pěnový meč, vem si ho s sebou, bude bitva! Mečů je 30 a účastníků je více.
+
+Veselé Vánoce přeje
+Tvůj Karel Sedláček.

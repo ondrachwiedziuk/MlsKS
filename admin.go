@@ -61,7 +61,7 @@ func suggestPassword() string {
 
 func (a *App) adminCreateUser(w http.ResponseWriter, r *http.Request, u *User) error {
 	d := newUserData{Name: r.PostFormValue("name"), Email: r.PostFormValue("email"), Password: r.PostFormValue("password")}
-	id, email, err := a.createUser(r, d.Password)
+	id, name, email, err := a.createUser(r, d.Password)
 	var ue userError
 	if errors.As(err, &ue) {
 		d.Error = ue.Error()
@@ -71,15 +71,14 @@ func (a *App) adminCreateUser(w http.ResponseWriter, r *http.Request, u *User) e
 		return err
 	}
 	to := fmt.Sprintf("/admin/users/%d", id)
-	if err := a.mailPassword(r.Context(), "Tvůj účet v MlsKS", email, d.Password); err != nil {
+	if err := a.mailWelcome(r.Context(), name, email, d.Password); err != nil {
 		log.Printf("mail to user %d: %v", id, err)
 		return a.redirectBad(w, r, to, "Účet je vytvořený, ale e-mail se nepodařilo odeslat. Zkus to znovu tím, že níže nastavíš nové heslo.")
 	}
 	return a.redirect(w, r, to, "Účet je vytvořený a heslo odeslané na "+email+".")
 }
 
-func (a *App) createUser(r *http.Request, password string) (id int64, email string, err error) {
-	var name string
+func (a *App) createUser(r *http.Request, password string) (id int64, name, email string, err error) {
 	if name, err = formText(r, "name", "Jméno", true); err != nil {
 		return
 	}
