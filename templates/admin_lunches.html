@@ -1,0 +1,41 @@
+{{define "content"}}
+{{template "adminnav" "/admin/lunches"}}
+<h1>Obědy</h1>
+{{with .Data}}
+<div class="items">
+<form method="post" action="/admin/lunches/price" class="price">
+  <label>Cena oběda, stejná pro všechny <input type="text" name="price" value="{{.Price}}" required inputmode="decimal" autocomplete="off"></label>
+  <button>Uložit cenu</button>
+</form>
+<h2>Nabídka</h2>
+{{with .Error}}<p class="flash bad" role="alert">{{.}}</p>{{end}}
+{{if .Rows}}
+<form method="post" action="/admin/lunches">
+  {{range .Rows}}
+  <div class="item meal">
+    <label>Název <input type="text" name="name_{{.ID}}" value="{{.Name}}" maxlength="200" autocomplete="off"></label>
+    <label>Kdo vaří <input type="text" name="cook_{{.ID}}" value="{{.Cook}}" maxlength="200" autocomplete="off"></label>
+    <label>Datum oběda <input type="date" name="day_{{.ID}}" value="{{.Day}}"></label>
+    <label>Přihlášky do <input type="datetime-local" name="until_{{.ID}}" value="{{.Until}}"></label>
+    <label class="check"><input type="checkbox" name="remove_{{.ID}}" value="yes"{{if .Remove}} checked{{end}}> <span>Odebrat{{if .Booked}} i s přihláškami ({{.Booked}}){{end}}{{if .Closed}} <b class="tag">Uzavřeno</b>{{end}}</span></label>
+  </div>
+  {{end}}
+  <div class="actions"><button>Uložit změny</button></div>
+</form>
+<p class="note">Přihlášení zůstanou i po úpravě názvu nebo termínu. Zaplacených obědů se změny netýkají.</p>
+{{else}}<p class="empty">Zatím tu není žádný oběd.</p>{{end}}
+
+<h2>Přidat oběd</h2>
+{{with .NewError}}<p class="flash bad" role="alert">{{.}}</p>{{end}}
+<form method="post" action="/admin/lunches/new">
+  <div class="item meal">
+    <label>Název <input type="text" name="name" value="{{.New.Name}}" required maxlength="200" autocomplete="off"></label>
+    <label>Kdo vaří (nepovinné) <input type="text" name="cook" value="{{.New.Cook}}" maxlength="200" autocomplete="off"></label>
+    <label>Datum oběda <input type="date" name="day" value="{{.New.Day}}" required></label>
+    <label>Přihlášky do <input type="datetime-local" name="until" value="{{.New.Until}}" required></label>
+  </div>
+  <div class="actions"><button>Přidat</button></div>
+</form>
+</div>
+{{end}}
+{{end}}

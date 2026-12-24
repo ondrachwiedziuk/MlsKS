@@ -8,7 +8,7 @@
 {{range .Data.Open}}
 <article class="lunch">
   <h2>{{.Name}}</h2>
-  <p>{{with .Cook}}Vaří: {{.}}<br>{{end}}Přihlášky do {{when .Deadline}}</p>
+  <p>{{with .Day}}<b>{{day .}}</b><br>{{end}}{{with .Cook}}Vaří: {{.}}<br>{{end}}Přihlášky do {{when .Deadline}}</p>
   {{if .Mine}}
   <form method="post" action="/lunch/cancel"><input type="hidden" name="id" value="{{.ID}}"><b class="tag">Jdeš na oběd</b> <button class="plain">Odhlásit</button></form>
   {{else}}
@@ -29,7 +29,7 @@
 {{range .Data.Closed}}
 <article class="lunch">
   <h3>{{.Name}}{{if .Mine}} <b class="tag">Jdeš na oběd</b>{{end}}</h3>
-  <p>{{with .Cook}}Vaří: {{.}}<br>{{end}}Uzavřeno {{when .Deadline}}</p>
+  <p>{{with .Day}}<b>{{day .}}</b><br>{{end}}{{with .Cook}}Vaří: {{.}}<br>{{end}}Uzavřeno {{when .Deadline}}</p>
   {{template "booked" .}}
 </article>
 {{end}}

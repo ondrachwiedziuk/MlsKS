@@ -1,0 +1,32 @@
+{{define "content"}}
+{{template "adminnav" "/admin/mlsnik"}}
+<h1>Mlsník</h1>
+{{with .Data}}
+<div class="items">
+{{with .Error}}<p class="flash bad" role="alert">{{.}}</p>{{end}}
+{{if .Rows}}
+<form method="post" action="/admin/mlsnik">
+  {{range .Rows}}
+  <div class="item">
+    <label>Název <input type="text" name="name_{{.Code}}" value="{{.Name}}" maxlength="200" autocomplete="off"></label>
+    <label>Cena <input type="text" name="price_{{.Code}}" value="{{.Price}}" inputmode="decimal" autocomplete="off"></label>
+    <label class="check"><input type="checkbox" name="remove_{{.Code}}" value="yes"{{if .Remove}} checked{{end}}> Odebrat</label>
+  </div>
+  {{end}}
+  <div class="actions"><button>Uložit změny</button></div>
+</form>
+<p class="note">Změny platí hned. Dřívější nákupy zůstanou, jak byly.</p>
+{{else}}<p class="empty">V Mlsníku teď nic není.</p>{{end}}
+
+<h2>Přidat položku</h2>
+{{with .NewError}}<p class="flash bad" role="alert">{{.}}</p>{{end}}
+<form method="post" action="/admin/mlsnik/new">
+  <div class="item">
+    <label>Název <input type="text" name="name" value="{{.New.Name}}" required maxlength="200" autocomplete="off"></label>
+    <label>Cena <input type="text" name="price" value="{{.New.Price}}" required inputmode="decimal" autocomplete="off"></label>
+  </div>
+  <div class="actions"><button>Přidat</button></div>
+</form>
+</div>
+{{end}}
+{{end}}

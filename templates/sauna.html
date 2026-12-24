@@ -1,18 +1,87 @@
+{{define "heattime"}}
+<form method="post" action="/sauna/heat/time" class="stack">
+  {{if .Heat}}<input type="hidden" name="heat" value="{{.Heat.ID}}">{{else}}<input type="hidden" name="visit" value="{{(index .Visits 0).ID}}">{{end}}
+  <label>Sauna se zapnula <input name="start" type="datetime-local" value="{{minute .Start}}" required></label>
+  <button class="plain">Uložit čas zapnutí</button>
+</form>
+{{end}}
+
+{{define "heating"}}
+<section class="heating">
+  <h3>{{span .Start .End}}</h3>
+  <p class="note">Celkem {{money .Total}}. Předehřev {{length .Preheat}}{{if ge .Breaks.Minutes 1.0}} a přestávky {{length .Breaks}}{{end}} platí rovným dílem {{.People}} {{plural .People "člověk" "lidé" "lidí"}}.
+    {{if .Heat}}Kdo zapsal zapnutí: {{.Heat.By}}.{{else}}Zapnutí nikdo nezapsal, čas je odhad.{{end}}</p>
+  <ul class="rows">
+    {{range .Rows}}
+    <li>
+      <span class="what"><strong>{{.Name}}</strong><small>{{if .To}}{{span .From .To}}{{else}}uvnitř od {{clock .From}}{{end}}</small></span>
+      <span class="amount">{{money .Price}}{{if .CanEdit}}<small><a href="/sauna/visits/{{.ID}}">Upravit</a></small>{{end}}</span>
+    </li>
+    {{end}}
+  </ul>
+  {{if not .Asked}}<details><summary>{{if .Heat}}Opravit čas zapnutí{{else}}Doplnit čas zapnutí{{end}}</summary>{{template "heattime" .}}</details>{{end}}
+</section>
+{{end}}
+
 {{define "content"}}
 <h1>Sauna</h1>
 {{with .Data}}
-{{if .Since}}
+{{if .Mine}}
 <section class="receipt">
-  <p>Uvnitř od {{when .Since}}</p>
+  <p>Uvnitř od {{when .Mine.From}}</p>
   <strong>{{.Spent}}</strong>
-  <p>Zatím {{money .SoFar}}, zaplatíš nejvýš za {{.Cap}}</p>
+  <p>Zatím {{money .Mine.Price}}</p>
 </section>
 <form method="post" action="/sauna/leave" class="actions"><button>Odejít a zaplatit</button></form>
-<p class="note">Nebo naskenuj kód pro odchod vedle sauny.</p>
-{{else}}
-<p>{{money .PerHour}} za hodinu, od vstupu do odchodu. Zaplatíš nejvýš za {{.Cap}}.</p>
+{{else if .Waiting}}
+<p class="sauna-state">Sauna se předehřívá od <b>{{clock .Waiting.Start}}</b> ({{.WaitingFor}}). Kdo zapsal zapnutí: {{.Waiting.By}}.</p>
 <form method="post" action="/sauna/enter" class="actions"><button>Vstoupit</button></form>
-<p class="note">Nebo naskenuj kód pro vstup vedle sauny.</p>
+<details><summary>Opravit nebo zrušit zapnutí</summary>
+  <form method="post" action="/sauna/heat/time" class="stack">
+    <input type="hidden" name="heat" value="{{.Waiting.ID}}">
+    <label>Sauna se zapnula <input name="start" type="datetime-local" value="{{minute .Waiting.Start}}" required></label>
+    <button class="plain">Uložit čas zapnutí</button>
+  </form>
+  <form method="post" action="/sauna/heat/cancel" class="actions"><input type="hidden" name="heat" value="{{.Waiting.ID}}"><button class="plain">Zrušit zapnutí</button></form>
+</details>
+{{else if .Inside}}
+<p class="sauna-state">Uvnitř: {{range $i, $v := .Inside}}{{if $i}}, {{end}}<b>{{$v.Name}}</b>{{end}}</p>
+<form method="post" action="/sauna/enter" class="actions"><button>Vstoupit</button></form>
+{{else}}
+{{if .WarmUntil}}
+<p class="sauna-state">Sauna je prázdná, ale ještě teplá. Kdo přijde do <b>{{clock .WarmUntil}}</b>, naváže na poslední topení.</p>
+<div class="actions">
+  <form method="post" action="/sauna/enter"><button>Vstoupit</button></form>
+  <form method="post" action="/sauna/heat"><button class="plain">Zapínám saunu</button></form>
+</div>
+{{else}}
+<p class="sauna-state">Sauna je vypnutá.</p>
+<div class="actions">
+  <form method="post" action="/sauna/heat"><button>Zapínám saunu</button></form>
+  <form method="post" action="/sauna/enter"><button class="plain">Vstoupit</button></form>
+</div>
+{{end}}
+{{end}}
+<p><a class="button plain" href="/sauna/new">Zapsat návštěvu, i za ostatní</a></p>
+
+{{with .Current}}
+{{if not .Heat}}
+<div class="notice">
+  <p><strong>Kdy se sauna zapnula?</strong> Nikdo to nezapsal, a tak se počítá {{$.Data.Guess}} předehřevu.</p>
+  {{template "heattime" .}}
+</div>
+{{end}}
+<h2>Teď</h2>
+{{template "heating" .}}
+{{end}}
+
+<h2>Jak se to počítá</h2>
+<p>Hodina provozu stojí {{money .PerHour}} pro všechny dohromady. Každou minutu platí rovným dílem ti, kdo jsou zrovna uvnitř. Předehřev a přestávky, kdy je sauna prázdná, platí rovným dílem všichni, kdo do ní při tom topení přišli.</p>
+<p class="note">Když je prázdná déle než {{.Break}}, bere se jako vypnutá. Kdo zapomene zapsat odchod, tomu se počítají {{.Cap}}.</p>
+
+{{if .Older}}
+<h2>Minulá topení</h2>
+{{range .Older}}{{template "heating" .}}{{end}}
 {{end}}
 {{end}}
 {{end}}

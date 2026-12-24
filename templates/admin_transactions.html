@@ -3,14 +3,15 @@
 <h1>Transakce</h1>
 {{if .Data.Txs}}
 <div class="scroll"><table>
-  <thead><tr><th>Datum</th><th>Uživatel</th><th>Název</th><th>Popis</th><th>Od správce</th><th class="num">Částka</th></tr></thead>
+  <thead><tr><th>Datum</th><th>Uživatel</th><th>Název</th><th>Popis</th><th>Od správce</th><th class="num">Částka</th><th></th></tr></thead>
   <tbody>
   {{range .Data.Txs}}
   <tr>
     <td>{{when .CreatedAt}}</td>
     <td><a href="/admin/users/{{.UserID}}">{{.UserName}}</a></td>
-    <td>{{.Name}}</td><td>{{.Description}}</td><td>{{if .Admin}}Ano{{end}}</td>
+    <td>{{.Name}}{{if .EditedAt}} <b class="tag">Upraveno</b>{{end}}</td><td>{{.Description}}</td><td>{{if .Admin}}Ano{{end}}</td>
     <td class="num">{{signed .Amount}}</td>
+    <td class="num"><a href="/admin/transactions/{{.ID}}">Upravit</a></td>
   </tr>
   {{end}}
   </tbody>

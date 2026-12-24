@@ -8,12 +8,7 @@
   <label>Kolik to stálo <input name="amount" inputmode="decimal" value="{{.Amount}}" required autocomplete="off"></label>
   <label>Za co to bylo <input name="name" value="{{.Name}}" required maxlength="200"></label>
   <label>Poznámka (nepovinná) <input name="description" value="{{.Description}}" maxlength="200"></label>
-  <fieldset class="people">
-    <legend>Koho se to týká</legend>
-    {{range .People}}
-    <label><input type="checkbox" name="person" value="{{.ID}}"{{if .Selected}} checked{{end}}> {{.Name}}{{if .Me}} (ty){{end}}</label>
-    {{end}}
-  </fieldset>
+  {{template "people" .People}}
   <button name="action" value="equal">Pokračovat</button>
 </form>
 {{end}}

@@ -8,6 +8,7 @@
 <div class="actions">
   <form method="post" action="/buy/{{.Kind}}">
     <input type="hidden" name="item" value="{{.Item.Code}}">
+    <input type="hidden" name="price" value="{{printf "%d" .Item.Price}}">
     <button>Koupit</button>
   </form>
   <a class="button plain" href="{{if eq .Kind "lunch"}}/lunch{{else}}/mlsnik{{end}}">Zrušit</a>

@@ -46,7 +46,16 @@ type Transaction struct {
 	Amount      Money
 	CreatedAt   time.Time
 	UserName    string
+	EditedAt    *time.Time // corrected by an admin, or by whoever noted a sauna visit
+	IsVisit     bool       // a sauna visit, whose price is computed
 }
+
+// NoMoney tells whether the transaction only notes that something happened.
+func (t Transaction) NoMoney() bool {
+	return t.Kind == "arrival" || t.Kind == "departure" || t.Kind == "lunch_booking"
+}
+
+func (t Transaction) IsShared() bool { return t.Kind == "shared" || t.Kind == "shared_paid" }
 
 // CanUndo tells whether the owner may still take the transaction back.
 func (t Transaction) CanUndo() bool {
@@ -239,12 +248,13 @@ func (s *Store) DeleteSession(ctx context.Context, token string) error {
 
 // ---- transactions ----
 
-const transactionSelect = `SELECT t.id, t.user_id, t.kind, t.ref, t.name, t.description, t.admin, t.amount, t.created_at, u.name
+const transactionSelect = `SELECT t.id, t.user_id, t.kind, t.ref, t.name, t.description, t.admin, t.amount, t.created_at, u.name,
+		t.edited_at, EXISTS (SELECT 1 FROM sauna_visits v WHERE v.transaction_id = t.id)
 	FROM transactions t JOIN users u ON u.id = t.user_id `
 
 func scanTransaction(row pgx.CollectableRow) (Transaction, error) {
 	var t Transaction
-	err := row.Scan(&t.ID, &t.UserID, &t.Kind, &t.Ref, &t.Name, &t.Description, &t.Admin, &t.Amount, &t.CreatedAt, &t.UserName)
+	err := row.Scan(&t.ID, &t.UserID, &t.Kind, &t.Ref, &t.Name, &t.Description, &t.Admin, &t.Amount, &t.CreatedAt, &t.UserName, &t.EditedAt, &t.IsVisit)
 	return t, err
 }
 
@@ -258,6 +268,26 @@ func (s *Store) Transactions(ctx context.Context, userID, before int64, limit in
 func (s *Store) Transaction(ctx context.Context, userID, id int64) (Transaction, error) {
 	rows, _ := s.db.Query(ctx, transactionSelect+`WHERE t.id = $1 AND t.user_id = $2`, id, userID)
 	return pgx.CollectExactlyOneRow(rows, scanTransaction)
+}
+
+// AnyTransaction is for admins, who may open transactions of everybody.
+func (s *Store) AnyTransaction(ctx context.Context, id int64) (Transaction, error) {
+	rows, _ := s.db.Query(ctx, transactionSelect+`WHERE t.id = $1`, id)
+	return pgx.CollectExactlyOneRow(rows, scanTransaction)
+}
+
+// SharedPayment returns the payer's transaction and everyone's shares.
+func (s *Store) SharedPayment(ctx context.Context, ref string) (paid Transaction, shares []Transaction, err error) {
+	rows, _ := s.db.Query(ctx, transactionSelect+`WHERE t.ref = $1 AND t.kind IN ('shared', 'shared_paid')
+		ORDER BY t.kind = 'shared_paid' DESC, t.id`, ref)
+	all, err := pgx.CollectRows(rows, scanTransaction)
+	if err != nil {
+		return paid, nil, err
+	}
+	if len(all) == 0 || all[0].Kind != "shared_paid" {
+		return paid, nil, errNotFound
+	}
+	return all[0], all[1:], nil
 }
 
 const insertTransaction = `INSERT INTO transactions (user_id, kind, ref, name, description, admin, amount)
@@ -299,57 +329,125 @@ func (s *Store) Undo(ctx context.Context, userID, id int64) error {
 			_, err = tx.Exec(ctx, `DELETE FROM transactions WHERE id = $1`, id)
 			return err
 		}
-		rows, _ := tx.Query(ctx, `SELECT DISTINCT user_id FROM transactions WHERE ref = $1 AND kind IN ('shared', 'shared_paid')`, ref)
+		return removeShared(ctx, tx, ref)
+	})
+}
+
+// SaveTransaction stores an admin's correction of an ordinary transaction, which may also
+// move it to another user. Sauna visits and shared payments have their own ways.
+// Like Undo, it locks the transaction before the users.
+func (s *Store) SaveTransaction(ctx context.Context, t Transaction) error {
+	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		var owner int64
+		err := tx.QueryRow(ctx, `SELECT user_id FROM transactions WHERE id = $1 AND kind = $2 FOR UPDATE`, t.ID, t.Kind).Scan(&owner)
+		if err != nil {
+			return err
+		}
+		if owner != t.UserID {
+			if _, err := lockUsers(ctx, tx, []int64{owner, t.UserID}); err != nil {
+				return err
+			}
+			active, err := lockUsers(ctx, tx, []int64{t.UserID})
+			if err != nil {
+				return err
+			}
+			if active != 1 {
+				return errGone
+			}
+		}
+		_, err = tx.Exec(ctx, `UPDATE transactions SET user_id = $2, name = $3, description = $4, amount = $5,
+			created_at = $6, edited_at = now() WHERE id = $1`, t.ID, t.UserID, t.Name, t.Description, t.Amount, t.CreatedAt)
+		return err
+	})
+}
+
+func (s *Store) RemoveTransaction(ctx context.Context, id int64) error {
+	_, err := s.db.Exec(ctx, `DELETE FROM transactions WHERE id = $1`, id)
+	return err
+}
+
+// SaveShared corrects a whole shared payment. The payer is credited with the sum of the
+// shares, so the two sides cannot differ. People may be added or left out.
+func (s *Store) SaveShared(ctx context.Context, paid Transaction, shares []Share) error {
+	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		rows, _ := tx.Query(ctx, `SELECT DISTINCT user_id FROM transactions WHERE ref = $1 AND kind IN ('shared', 'shared_paid')`, paid.Ref)
 		ids, err := pgx.CollectRows(rows, pgx.RowTo[int64])
 		if err != nil {
 			return err
 		}
-		if _, err := lockUsers(ctx, tx, ids); err != nil {
+		keep := []int64{}
+		var added []int64
+		var total Money
+		for _, sh := range shares {
+			total += sh.Amount
+			keep = append(keep, sh.UserID)
+			if !slices.Contains(ids, sh.UserID) {
+				added = append(added, sh.UserID)
+			}
+		}
+		if _, err := lockUsers(ctx, tx, append(ids, added...)); err != nil {
 			return err
 		}
-		_, err = tx.Exec(ctx, `DELETE FROM transactions WHERE ref = $1 AND kind IN ('shared', 'shared_paid')`, ref)
-		return err
-	})
-}
-
-// ---- sauna ----
-
-// OpenSauna returns when the user entered the sauna, or nil when they are not inside.
-func (s *Store) OpenSauna(ctx context.Context, userID int64) (*time.Time, error) {
-	var t time.Time
-	err := s.db.QueryRow(ctx, `SELECT created_at FROM transactions WHERE user_id = $1 AND kind = 'sauna_open'`, userID).Scan(&t)
-	if errors.Is(err, errNotFound) {
-		return nil, nil
-	}
-	return &t, err
-}
-
-// EnterSauna opens an empty transaction. It returns false when one is already open.
-func (s *Store) EnterSauna(ctx context.Context, userID int64) (bool, error) {
-	tag, err := s.db.Exec(ctx, insertTransaction+`ON CONFLICT DO NOTHING`,
-		userID, "sauna_open", "", "Sauna", "Uvnitř", false, 0)
-	return tag.RowsAffected() == 1, err
-}
-
-// LeaveSauna prices the open transaction. It returns errNotFound when there is none.
-func (s *Store) LeaveSauna(ctx context.Context, userID int64, perHour Money) (id int64, err error) {
-	err = pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
-		var from, to time.Time
-		err := tx.QueryRow(ctx, `SELECT id, created_at, now() FROM transactions
-			WHERE user_id = $1 AND kind = 'sauna_open' FOR UPDATE`, userID).Scan(&id, &from, &to)
+		if active, err := lockUsers(ctx, tx, added); err != nil {
+			return err
+		} else if active != len(added) {
+			return errGone
+		}
+		tag, err := tx.Exec(ctx, `UPDATE transactions SET name = $2, description = $3, amount = $4, created_at = $5, edited_at = now()
+			WHERE id = $1 AND kind = 'shared_paid'`, paid.ID, paid.Name, paid.Description, total, paid.CreatedAt)
 		if err != nil {
 			return err
 		}
-		spent := to.Sub(from)
-		description := fmt.Sprintf("%s – %s (%s)", from.Local().Format("2. 1. 15:04"), to.Local().Format("2. 1. 15:04"), formatDuration(spent))
-		if spent > saunaCap {
-			description += ", účtováno " + formatDuration(saunaCap)
+		if tag.RowsAffected() == 0 {
+			return errNotFound
 		}
-		_, err = tx.Exec(ctx, `UPDATE transactions SET kind = 'sauna', amount = $2, description = $3 WHERE id = $1`,
-			id, -saunaPrice(perHour, spent), description)
-		return err
+		if _, err := tx.Exec(ctx, `DELETE FROM transactions WHERE ref = $1 AND kind = 'shared' AND NOT user_id = ANY($2)`, paid.Ref, keep); err != nil {
+			return err
+		}
+		note := sharedNote(paid.UserName, paid.Description)
+		for _, sh := range shares {
+			tag, err := tx.Exec(ctx, `UPDATE transactions SET name = $3, description = $4, amount = $5, created_at = $6, edited_at = now()
+				WHERE ref = $1 AND kind = 'shared' AND user_id = $2`, paid.Ref, sh.UserID, paid.Name, note, -sh.Amount, paid.CreatedAt)
+			if err != nil {
+				return err
+			}
+			if tag.RowsAffected() > 0 {
+				continue
+			}
+			_, err = tx.Exec(ctx, `INSERT INTO transactions (user_id, kind, ref, name, description, amount, created_at, edited_at)
+				VALUES ($1, 'shared', $2, $3, $4, $5, $6, now())`, sh.UserID, paid.Ref, paid.Name, note, -sh.Amount, paid.CreatedAt)
+			if err != nil {
+				return err
+			}
+		}
+		return nil
 	})
-	return
+}
+
+// RemoveShared deletes everyone's part of a shared payment.
+func (s *Store) RemoveShared(ctx context.Context, ref string) error {
+	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error { return removeShared(ctx, tx, ref) })
+}
+
+func removeShared(ctx context.Context, tx pgx.Tx, ref string) error {
+	rows, _ := tx.Query(ctx, `SELECT DISTINCT user_id FROM transactions WHERE ref = $1 AND kind IN ('shared', 'shared_paid')`, ref)
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[int64])
+	if err != nil {
+		return err
+	}
+	if _, err := lockUsers(ctx, tx, ids); err != nil {
+		return err
+	}
+	_, err = tx.Exec(ctx, `DELETE FROM transactions WHERE ref = $1 AND kind IN ('shared', 'shared_paid')`, ref)
+	return err
+}
+
+func sharedNote(payer, description string) string {
+	note := "Platí: " + payer
+	if description != "" {
+		note += " · " + description
+	}
+	return note
 }
 
 // ---- arrival and departure ----
@@ -385,7 +483,7 @@ func (s *Store) notePresence(ctx context.Context, userID int64, kind, name, upda
 
 func (s *Store) BookLunch(ctx context.Context, userID int64, l Lunch) error {
 	_, err := s.db.Exec(ctx, insertTransaction+`ON CONFLICT DO NOTHING`,
-		userID, "lunch_booking", l.ID, "Přihláška na oběd", l.Name, false, 0)
+		userID, "lunch_booking", l.ID, "Přihláška na oběd", l.note(), false, 0)
 	return err
 }
 
@@ -453,10 +551,7 @@ func (s *Store) AddShared(ctx context.Context, payer *User, ref, name, descripti
 		if err != nil {
 			return err
 		}
-		note := "Platí: " + payer.Name
-		if description != "" {
-			note += " · " + description
-		}
+		note := sharedNote(payer.Name, description)
 		for _, sh := range shares {
 			if _, err := tx.Exec(ctx, insertTransaction, sh.UserID, "shared", ref, name, note, false, -sh.Amount); err != nil {
 				return err

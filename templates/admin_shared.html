@@ -1,0 +1,21 @@
+{{define "share"}}<label><span>{{.Name}}</span> <input name="share_{{.ID}}" inputmode="decimal" value="{{.Share}}" autocomplete="off"></label>{{end}}
+{{define "content"}}
+{{template "adminnav" "/admin/transactions"}}
+{{with .Data}}
+<h1>Upravit rozdělenou platbu</h1>
+<p>Platí <a href="/admin/users/{{.UserID}}">{{.UserName}}</a>, celkem <b>{{money .Amount}}</b>, {{when .CreatedAt}}{{if .EditedAt}} <b class="tag">Upraveno {{when .EditedAt}}</b>{{end}}</p>
+<form method="post" action="/admin/transactions/{{.ID}}" class="stack">
+  <label>Název <input name="name" value="{{.Name}}" required maxlength="200" autocomplete="off"></label>
+  <label>Popis (nepovinný) <input name="description" value="{{.Description}}" maxlength="200" autocomplete="off"></label>
+  <label>Datum <input name="created" type="datetime-local" value="{{minute .CreatedAt}}" required></label>
+  <fieldset class="shares">
+    <legend>Podíly</legend>
+    {{range .In}}{{template "share" .}}{{end}}
+    {{if .Out}}<details><summary>Přidat další lidi</summary>{{range .Out}}{{template "share" .}}{{end}}</details>{{end}}
+  </fieldset>
+  <p class="note">Celková částka je součet podílů a připíše se tomu, kdo platí. Koho necháš prázdného, toho se platba netýká.</p>
+  <button>Uložit</button>
+</form>
+{{template "removetx" .}}
+{{end}}
+{{end}}

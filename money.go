@@ -86,15 +86,6 @@ func splitEqually(total Money, n int) []Money {
 	return shares
 }
 
-// saunaCap is the longest time anyone pays for in one visit.
-const saunaCap = 2 * time.Hour
-
-// saunaPrice charges for the exact time spent, up to saunaCap, rounded to 0,01.
-func saunaPrice(perHour Money, d time.Duration) Money {
-	seconds := int64(min(max(d, 0), saunaCap) / time.Second)
-	return Money((int64(perHour)*seconds + 1800) / 3600)
-}
-
 func formatDuration(d time.Duration) string {
 	minutes := int(d.Round(time.Minute) / time.Minute)
 	if minutes < 60 {

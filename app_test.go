@@ -17,7 +17,6 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"golang.org/x/crypto/bcrypt"
@@ -45,17 +44,6 @@ func TestMoney(t *testing.T) {
 		}
 	}
 	if got := fmt.Sprint(splitEqually(10000, 3)); got != "[33,34 33,33 33,33]" {
-		t.Error(got)
-	}
-	if got := saunaPrice(6000, 90*time.Minute); got != 9000 {
-		t.Error(got)
-	}
-	for _, d := range []time.Duration{2 * time.Hour, 2*time.Hour + time.Second, 20 * time.Hour} {
-		if got := saunaPrice(6000, d); got != 12000 {
-			t.Error(d, got)
-		}
-	}
-	if got := saunaPrice(6000, -time.Minute); got != 0 {
 		t.Error(got)
 	}
 }
@@ -129,6 +117,15 @@ func newEnv(t *testing.T) *env {
 	e.write("lunches.json", `[{"id":"open","name":"Soup","cook":"Eva","book_until":"2999-01-01"},{"id":"closed","name":"Old soup","cook":"Eva","book_until":"2000-01-01"}]`)
 	catalog, err := openCatalog(e.dir)
 	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.ImportMlsnik(ctx, catalog.Get().Mlsnik); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.ImportLunches(ctx, e.dir); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.ImportLunchPrice(ctx, catalog.Get().LunchPrice); err != nil {
 		t.Fatal(err)
 	}
 	app, err := newApp(store, catalog, &Mailer{}, "http://mlsks.test", e.dir)
@@ -260,7 +257,7 @@ func TestScanGuards(t *testing.T) {
 	b.get("/qr/lunch")
 	e.balance(id, -9000)
 
-	req, _ = http.NewRequest("POST", e.srv.URL+"/buy/mlsnik", strings.NewReader("item=Tatranka"))
+	req, _ = http.NewRequest("POST", e.srv.URL+"/buy/mlsnik", strings.NewReader("item=1"))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("Sec-Fetch-Site", "cross-site")
 	if _, status, _ := b.do(req); status != 403 {
@@ -269,55 +266,87 @@ func TestScanGuards(t *testing.T) {
 	e.balance(id, -9000)
 }
 
-func TestMlsnikAndPriceReload(t *testing.T) {
+func TestPriceReload(t *testing.T) {
 	e := newEnv(t)
 	id := e.addUser("Petr", false)
 	b := e.loggedIn("Petr")
-	if _, _, page := b.get("/buy/mlsnik?item=Tatranka"); !strings.Contains(page, "15\u00a0Kč") {
-		t.Error(page)
-	}
-	e.balance(id, 0)
-	b.post("/buy/mlsnik", "item", "Tatranka")
-	e.balance(id, -1500)
-	e.write("prices.json", `{"mlsnik":[{"name":"Tatranka","price":17.5}],"sauna_per_hour":60,"lunch":90}`)
-	b.post("/buy/mlsnik", "item", "Tatranka")
-	e.balance(id, -3250)
+	b.post("/buy/bezinka", "item", "03")
+	e.balance(id, -1200)
+	e.write("prices.json", `{"bezinka":[{"code":"03","name":"Bezinka","price":17.5}],"sauna_per_hour":60,"lunch":90}`)
+	b.post("/buy/bezinka", "item", "03")
+	e.balance(id, -2950)
 	e.write("prices.json", `{broken`)
-	b.post("/buy/mlsnik", "item", "Tatranka")
-	e.balance(id, -5000)
+	b.post("/buy/bezinka", "item", "03")
+	e.balance(id, -4700)
 }
 
-func TestSauna(t *testing.T) {
+func TestMlsnik(t *testing.T) {
 	e := newEnv(t)
+	ctx := context.Background()
 	id := e.addUser("Petr", false)
-	b := e.loggedIn("Petr")
-	if path, _, page := b.get("/qr/sauna/leave"); path != "/sauna" || !strings.Contains(page, "V sauně teď nejsi") {
-		t.Error(path)
+	e.addUser("Boss", true)
+	user, admin := e.loggedIn("Petr"), e.loggedIn("Boss")
+	code := func(name string) string {
+		t.Helper()
+		items, err := e.store.MlsnikItems(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, it := range items {
+			if it.Name == name {
+				return it.Code
+			}
+		}
+		return ""
 	}
-	b.get("/qr/sauna/enter")
-	if _, _, page := b.get("/qr/sauna/enter"); !strings.Contains(page, "V sauně už jsi") {
-		t.Error("second entry was not noticed")
-	}
-	e.balance(id, 0)
-	if _, err := e.store.db.Exec(context.Background(), `UPDATE transactions SET created_at = now() - interval '90 minutes'`); err != nil {
-		t.Fatal(err)
-	}
-	path, _, page := b.get("/qr/sauna/leave")
-	if !strings.HasPrefix(path, "/tx/") || !strings.Contains(page, "1 h 30 min") {
-		t.Errorf("%s %s", path, page)
-	}
-	e.balance(id, -9000)
-	// forgetting to leave costs two hours, not the whole night
-	b.get("/qr/sauna/enter")
-	if _, err := e.store.db.Exec(context.Background(), `UPDATE transactions SET created_at = now() - interval '14 hours' WHERE kind = 'sauna_open'`); err != nil {
-		t.Fatal(err)
-	}
-	if _, _, page := b.get("/qr/sauna/leave"); !strings.Contains(page, "(14 h), účtováno 2 h") {
+	tatranka := code("Tatranka")
+	if _, _, page := user.get("/buy/mlsnik?item=" + tatranka); !strings.Contains(page, "15\u00a0Kč") {
 		t.Error(page)
 	}
-	e.balance(id, -21000)
-	if txs, _ := e.store.Transactions(context.Background(), id, 0, 10); len(txs) != 2 {
-		t.Errorf("%d transactions, want one per visit", len(txs))
+	e.balance(id, 0)
+	user.post("/buy/mlsnik", "item", tatranka, "price", "1500")
+	e.balance(id, -1500)
+
+	for _, path := range []string{"/admin/mlsnik", "/admin/mlsnik/new"} {
+		if _, status, _ := user.post(path, "name", "Zdarma", "price", "1", "name_"+tatranka, "Tatranka", "price_"+tatranka, "1"); status != 404 {
+			t.Error("a user edited Mlsník:", status)
+		}
+	}
+	if _, _, page := admin.post("/admin/mlsnik/new", "name", " Horalka ", "price", "16,50"); !strings.Contains(page, "Přidáno: Horalka") {
+		t.Error(page)
+	}
+	horalka := code("Horalka")
+	for _, bad := range [][]string{{"name", "", "price", "5"}, {"name", "X", "price", "0"}, {"name", "X", "price", "-5"}, {"name", "TATRANKA", "price", "5"}} {
+		if _, status, page := admin.post("/admin/mlsnik/new", bad...); status != 400 || !strings.Contains(page, `value="`+bad[1]+`"`) {
+			t.Error("accepted, or forgot what was typed:", bad, status)
+		}
+	}
+
+	// the names may be swapped in one go; an item missing in the form stays as it is
+	admin.post("/admin/mlsnik/new", "name", "Kofila", "price", "20")
+	admin.post("/admin/mlsnik", "name_"+tatranka, "Horalka", "price_"+tatranka, "18", "name_"+horalka, "Tatranka", "price_"+horalka, "16,50")
+	if code("Horalka") != tatranka || code("Tatranka") != horalka || code("Kofila") == "" {
+		t.Error("the names were not swapped")
+	}
+	if _, status, _ := admin.post("/admin/mlsnik", "name_"+tatranka, "Tatranka", "price_"+tatranka, "18", "name_"+horalka, "Tatranka", "price_"+horalka, "1"); status != 400 {
+		t.Error("two items with one name:", status)
+	}
+	if path, _, page := user.post("/buy/mlsnik", "item", tatranka, "price", "1500"); path != "/buy/mlsnik" || !strings.Contains(page, "Cena se mezitím změnila") {
+		t.Error("charged a price that was not confirmed")
+	}
+	e.balance(id, -1500)
+
+	// removing does not touch past purchases, and prices.json does not bring anything back
+	admin.post("/admin/mlsnik", "name_"+tatranka, "", "price_"+tatranka, "", "remove_"+tatranka, "yes")
+	if _, status, _ := user.post("/buy/mlsnik", "item", tatranka, "price", "1800"); status != 400 {
+		t.Error("bought a removed item:", status)
+	}
+	e.balance(id, -1500)
+	if err := e.store.ImportMlsnik(ctx, []Item{{Name: "Zpátky", Price: 100}}); err != nil || code("Zpátky") != "" {
+		t.Error("imported again", err)
+	}
+	if _, status, _ := user.get("/buy/mlsnik?item=x"); status != 404 {
+		t.Error(status)
 	}
 }
 
@@ -380,6 +409,147 @@ func TestLunch(t *testing.T) {
 	b.post("/lunch/cancel", "id", "open")
 	if m, _ := e.store.Bookings(context.Background()); len(m) != 0 {
 		t.Error(m)
+	}
+}
+
+func TestAdminLunches(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	id := e.addUser("Petr", false)
+	e.addUser("Boss", true)
+	user, admin := e.loggedIn("Petr"), e.loggedIn("Boss")
+	user.post("/lunch/book", "id", "open")
+	user.get("/qr/lunch")
+	e.balance(id, -9000)
+
+	for _, path := range []string{"/admin/lunches", "/admin/lunches/new"} {
+		if _, status, _ := user.post(path, "name", "X", "until", "2999-01-01T10:00", "name_open", "X", "until_open", "2999-01-01T10:00"); status != 404 {
+			t.Error("a user edited lunches:", status)
+		}
+	}
+	if _, _, page := admin.get("/admin/lunches"); !strings.Contains(page, "i s přihláškami (1)") || !strings.Contains(page, `value="2999-01-01T23:59"`) {
+		t.Error(page)
+	}
+
+	// an edit keeps the booking, and what the form did not contain
+	if _, _, page := admin.post("/admin/lunches", "name_open", "Svíčková", "cook_open", "Jan", "day_open", "2999-01-03", "until_open", "2999-01-02T18:00"); !strings.Contains(page, "Uloženo") {
+		t.Error(page)
+	}
+	_, _, page := user.get("/lunch")
+	for _, want := range []string{"Svíčková", "Vaří: Jan", "čtvrtek 3. 1. 2999", "2. 1. 2999 18:00", "Jdeš na oběd", "Old soup"} {
+		if !strings.Contains(page, want) {
+			t.Error("no", want)
+		}
+	}
+	if _, _, page := user.get("/history"); !strings.Contains(page, "Svíčková · čtvrtek 3. 1. 2999") {
+		t.Error("the booking has the old name")
+	}
+	for _, bad := range [][]string{
+		{"name_open", "", "day_open", "2999-01-03", "until_open", "2999-01-02T18:00"}, {"name_open", "X", "day_open", "2999-01-03", "until_open", ""},
+		{"name_open", "X", "day_open", "", "until_open", "2999-01-02T18:00"}, {"name_open", "X", "day_open", "2999-01-01", "until_open", "2999-01-02T18:00"},
+		{"name_open", "Old soup", "day_open", "2999-01-03", "until_open", "2999-01-02T18:00", "name_closed", "Old soup", "day_closed", "2999-01-03", "until_closed", "2999-01-02T18:00"},
+	} {
+		if _, status, _ := admin.post("/admin/lunches", bad...); status != 400 {
+			t.Error("accepted", bad)
+		}
+	}
+
+	add := []string{"name", "Guláš", "cook", "", "day", "2999-01-04", "until", "2999-01-03T18:00"}
+	admin.post("/admin/lunches/new", add...)
+	if _, status, _ := admin.post("/admin/lunches/new", add...); status != 400 {
+		t.Error("added twice:", status)
+	}
+	if _, status, page := admin.post("/admin/lunches/new", "name", "Pozdě", "day", "2020-01-04", "until", "2020-01-03T18:00"); status != 400 || !strings.Contains(page, `value="Pozdě"`) {
+		t.Error("added a lunch that is over:", status)
+	}
+	if _, status, _ := admin.post("/admin/lunches/new", "name", "Bez data", "until", "2999-01-03T18:00"); status != 400 {
+		t.Error("added a lunch without a date:", status)
+	}
+	lunches, err := e.store.Lunches(ctx)
+	if err != nil || len(lunches) != 3 || lunches[1].Name != "Guláš" || lunches[2].Name != "Old soup" {
+		t.Fatal(lunches, err)
+	}
+	user.post("/lunch/book", "id", lunches[1].ID)
+
+	admin.post("/admin/lunches", "name_open", "", "remove_open", "yes")
+	bookings, _ := e.store.Bookings(ctx)
+	if len(bookings) != 1 || len(bookings[lunches[1].ID]) != 1 {
+		t.Error("wrong bookings after the removal:", bookings)
+	}
+	if _, status, _ := user.post("/lunch/book", "id", "open"); status != 400 {
+		t.Error("booked a removed lunch:", status)
+	}
+	e.balance(id, -9000) // the lunch that was eaten stays paid
+	if err := e.store.ImportLunches(ctx, e.dir); err != nil {
+		t.Error(err)
+	}
+	if lunches, _ := e.store.Lunches(ctx); len(lunches) != 2 {
+		t.Error("imported again")
+	}
+}
+
+func TestLunchPrice(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	id := e.addUser("Petr", false)
+	e.addUser("Boss", true)
+	user, admin := e.loggedIn("Petr"), e.loggedIn("Boss")
+	user.get("/qr/lunch")
+	e.balance(id, -9000)
+	if _, status, _ := user.post("/admin/lunches/price", "price", "1"); status != 404 {
+		t.Error("a user changed the price:", status)
+	}
+	for _, bad := range []string{"", "0", "-5", "abc"} {
+		if _, _, page := admin.post("/admin/lunches/price", "price", bad); !strings.Contains(page, `class="flash bad"`) {
+			t.Error("accepted", bad)
+		}
+	}
+	if _, _, page := admin.post("/admin/lunches/price", "price", "95,50"); !strings.Contains(page, `value="95,50"`) {
+		t.Error(page)
+	}
+	e.balance(id, -9000) // what was paid stays
+	for _, path := range []string{"/lunch", "/buy/lunch"} {
+		if _, _, page := user.get(path); !strings.Contains(page, "95,50\u00a0Kč") {
+			t.Error(path, "shows another price")
+		}
+	}
+	if _, _, page := admin.get("/admin/qr"); !strings.Contains(page, "95,50 Kč") {
+		t.Error("the QR code has another price")
+	}
+	if path, _, _ := user.post("/buy/lunch", "price", "9000"); path != "/buy/lunch" {
+		t.Error("charged a price that was not confirmed")
+	}
+	e.balance(id, -9000)
+	user.get("/qr/lunch")
+	e.balance(id, -18550)
+	// a restart does not bring back the price from the file
+	if err := e.store.ImportLunchPrice(ctx, 9000); err != nil {
+		t.Error(err)
+	}
+	if p, _ := e.store.LunchPrice(ctx); p != 9550 {
+		t.Error(p)
+	}
+}
+
+func TestLoadLunches(t *testing.T) {
+	dir := t.TempDir()
+	if l, err := loadLunches(dir); err != nil || len(l) != 0 {
+		t.Error("a missing file:", l, err)
+	}
+	for content, ok := range map[string]bool{
+		`[{"name":"A","book_until":"2027-01-11"}]`: true, `[]`: true, `[{"name":"A","date":"2027-01-12","book_until":"2027-01-11"}]`: true,
+		`[{"name":"A","date":"12. 1.","book_until":"2027-01-11"}]`: false,
+		`[{"name":"","book_until":"2027-01-11"}]`:                  false, `[{"name":"A","book_until":"11. 1."}]`: false, `[{`: false,
+		`[{"name":"A","book_until":"2027-01-11"},{"name":"A","book_until":"2027-01-11"}]`: false,
+	} {
+		os.WriteFile(dir+"/lunches.json", []byte(content), 0o600)
+		if _, err := loadLunches(dir); (err == nil) != ok {
+			t.Errorf("%s: %v", content, err)
+		}
+	}
+	os.WriteFile(dir+"/lunches.json", []byte(`[{"name":"A","book_until":"2027-01-11"}]`), 0o600)
+	if l, _ := loadLunches(dir); l[0].ID != "A 2027-01-11" {
+		t.Error("existing bookings would be lost:", l[0].ID)
 	}
 }
 
@@ -450,7 +620,7 @@ func TestAdmin(t *testing.T) {
 	user, admin := e.loggedIn("Petr"), e.loggedIn("Boss")
 	page := fmt.Sprintf("/admin/users/%d", petr)
 
-	for _, path := range []string{"/admin", "/admin/transactions", "/admin/qr", "/admin/users/new", page} {
+	for _, path := range []string{"/admin", "/admin/mlsnik", "/admin/lunches", "/admin/transactions", "/admin/qr", "/admin/users/new", page} {
 		if _, status, _ := user.get(path); status != 404 {
 			t.Errorf("a user opened %s: %d", path, status)
 		}

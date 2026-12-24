@@ -1,0 +1,22 @@
+{{define "content"}}
+{{with .Data}}
+<h1>Upravit návštěvu sauny</h1>
+<p><b>{{.Name}}</b>{{if .Mine}} (ty){{end}}, zatím {{money .Price}}{{if and .EnteredBy (ne .EnteredBy .UserID)}}. Kdo zapsal: {{.EnteredByName}}{{end}}</p>
+<form method="post" action="/sauna/visits/{{.ID}}" class="stack">
+  <div class="pair">
+    <label>Od <input name="from" type="datetime-local" value="{{minute .From}}" required></label>
+    <label>Do <input name="to" type="datetime-local" value="{{input .To}}"></label>
+  </div>
+  <p class="note">Prázdné „Do“ znamená, že návštěva ještě trvá. Nejvýš může mít {{.Cap}}. Změna přepočítá cenu i ostatním ze stejného topení.</p>
+  <button>Uložit</button>
+</form>
+<h2>Odebrat návštěvu</h2>
+<details><summary>Tahle návštěva nebyla</summary>
+<form method="post" action="/sauna/visits/{{.ID}}/remove" class="stack">
+  <p>Transakce zmizí a její část ceny se rozdělí mezi ostatní.</p>
+  <button>Odebrat návštěvu</button>
+</form>
+</details>
+<p><a href="/sauna">Zpět na saunu</a></p>
+{{end}}
+{{end}}

@@ -52,11 +52,16 @@ func newApp(store *Store, catalog *CatalogFile, mail *Mailer, baseURL, dataDir s
 		"signed": func(m Money) string { return m.Signed() + "\u00a0" + a.catalog.Get().Currency },
 		"plural": plural,
 		"when":   func(t time.Time) string { return t.Local().Format("2. 1. 2006 15:04") },
+		"clock":  func(t time.Time) string { return t.Local().Format("15:04") },
+		"span":   formatSpan,
+		"length": formatDuration,
+		"minute": formatInput,
+		"day":    formatDay,
 		"input": func(t *time.Time) string {
 			if t == nil {
 				return ""
 			}
-			return t.Local().Format("2006-01-02T15:04")
+			return formatInput(*t)
 		},
 	}
 	names, err := fs.Glob(files, "templates/*.html")
@@ -96,6 +101,14 @@ func (a *App) routes() http.Handler {
 	mux.HandleFunc("GET /sauna", a.user(a.sauna))
 	mux.HandleFunc("POST /sauna/enter", a.user(a.saunaEnter))
 	mux.HandleFunc("POST /sauna/leave", a.user(a.saunaLeave))
+	mux.HandleFunc("POST /sauna/heat", a.user(a.saunaTurnOn))
+	mux.HandleFunc("POST /sauna/heat/time", a.user(a.saunaSetHeat))
+	mux.HandleFunc("POST /sauna/heat/cancel", a.user(a.saunaCancelHeat))
+	mux.HandleFunc("GET /sauna/new", a.user(a.saunaNew))
+	mux.HandleFunc("POST /sauna/new", a.user(a.saunaAdd))
+	mux.HandleFunc("GET /sauna/visits/{id}", a.user(a.saunaVisit))
+	mux.HandleFunc("POST /sauna/visits/{id}", a.user(a.saunaSave))
+	mux.HandleFunc("POST /sauna/visits/{id}/remove", a.user(a.saunaRemove))
 	mux.HandleFunc("GET /lunch", a.user(a.lunch))
 	mux.HandleFunc("POST /lunch/book", a.user(a.lunchBook))
 	mux.HandleFunc("POST /lunch/cancel", a.user(a.lunchCancel))
@@ -111,11 +124,22 @@ func (a *App) routes() http.Handler {
 	mux.HandleFunc("GET /qr/arrive", a.user(a.scan(a.arrive)))
 	mux.HandleFunc("GET /qr/depart", a.user(a.scan(a.depart)))
 	mux.HandleFunc("GET /qr/lunch", a.user(a.scan(a.scanLunch)))
+	mux.HandleFunc("GET /qr/sauna/heat", a.user(a.scan(a.saunaTurnOn)))
 	mux.HandleFunc("GET /qr/sauna/enter", a.user(a.scan(a.saunaEnter)))
 	mux.HandleFunc("GET /qr/sauna/leave", a.user(a.scan(a.saunaLeave)))
 
 	mux.HandleFunc("GET /admin", a.admin(a.adminUsers))
+	mux.HandleFunc("GET /admin/mlsnik", a.admin(a.adminMlsnik))
+	mux.HandleFunc("POST /admin/mlsnik", a.admin(a.adminSaveMlsnik))
+	mux.HandleFunc("POST /admin/mlsnik/new", a.admin(a.adminAddMlsnik))
+	mux.HandleFunc("GET /admin/lunches", a.admin(a.adminLunches))
+	mux.HandleFunc("POST /admin/lunches", a.admin(a.adminSaveLunches))
+	mux.HandleFunc("POST /admin/lunches/price", a.admin(a.adminLunchPrice))
+	mux.HandleFunc("POST /admin/lunches/new", a.admin(a.adminAddLunch))
 	mux.HandleFunc("GET /admin/transactions", a.admin(a.adminTransactions))
+	mux.HandleFunc("GET /admin/transactions/{id}", a.admin(a.adminEditTransaction))
+	mux.HandleFunc("POST /admin/transactions/{id}", a.admin(a.adminSaveTransaction))
+	mux.HandleFunc("POST /admin/transactions/{id}/remove", a.admin(a.adminRemoveTransaction))
 	mux.HandleFunc("GET /admin/qr", a.admin(a.adminQR))
 	mux.HandleFunc("GET /admin/qr/label.png", a.admin(a.adminLabel))
 	mux.HandleFunc("POST /admin/qr/print", a.admin(a.adminPrint))

@@ -33,12 +33,12 @@ These are the files you need. The commands above create the first four; you edit
 | File | Needed | What it is for |
 | --- | --- | --- |
 | `.env` | yes | Address, passwords, first admin and mail server |
-| `data/prices.json` | yes | Items of Mlsník, drinks, and the prices of sauna and lunch |
-| `data/lunches.json` | yes | Lunches to book; `[]` if there are none |
+| `data/prices.json` | yes | Drinks, the price of sauna, and the first items of Mlsník and price of lunch |
+| `data/lunches.json` | no | The first lunches to book |
 | `data/printers.json` | no | Bluetooth label printers |
 | `docker-compose.yml`, `Dockerfile` | yes | Come with the code and work as they are |
 
-The app does not start without the two required files in `data/`. The image is built from the source
+The app does not start without `data/prices.json`. The image is built from the source
 code, so keep the whole repository on the server, not just these files.
 
 `.env` and `data/` are yours: git ignores them, so updates do not overwrite them.
@@ -58,7 +58,7 @@ Put values with special characters in single quotes, for example `SMTP_PASSWORD=
 **Set up the mail server before you create accounts.** Without `SMTP_HOST`, the mails, including the
 passwords in them, are written to the app's log instead.
 
-Then put your prices and lunches in `data/`, see [below](#what-you-edit-in-data). Delete
+Then put your prices in `data/`, and lunches if you already know them, see [below](#what-you-edit-in-data). Delete
 `data/printers.json` if you have no label printer.
 
 ### 3. Start it
@@ -163,11 +163,10 @@ Then open http://localhost:8080. Besides the settings above there are `LISTEN` (
 Changes apply immediately, without a restart. If a file is broken, the app logs the
 problem and keeps using the last good version.
 
-- `prices.json`: items of Mlsník, the drinks, sauna per hour, lunch. The `code` of a drink is
+- `prices.json`: the drinks, the sauna per hour (for everyone together). The `code` of a drink is
   part of its QR code, so do not change it after printing.
-- `lunches.json`: `name`, `cook`, `book_until`. The deadline is `2027-01-11 18:00`, or
-  `2027-01-11` for the end of that day. Bookings belong to the name and deadline together. To be
-  able to change those later, give the lunch its own `"id"` before people book it.
+- `lunches.json`: optional, only read at the first start; then use **Admin → Obědy**. Fields: `name`,
+  `cook`, `date` of the lunch such as `2027-01-12`, `book_until`. The deadline is `2027-01-11 18:00`, or `2027-01-11` for the end of that day.
 - `printers.json`: name and Bluetooth address of the label printers. Optional.
 
 The logo and icons are in `static/` and need a rebuild when changed. `logo.svg` has a white outline, so it works
@@ -175,6 +174,13 @@ on dark backgrounds too; in `favicon.svg` the outline is thicker, because icons 
 
 ## How it behaves
 
+- **Mlsník**: admins add, edit and remove items in **Admin → Mlsník**. They are in the database.
+  The `mlsnik` list in `prices.json` is only used once, at the first start; later changes there do nothing.
+  Past purchases keep their name and price.
+- **Lunches**: admins add, edit and remove them in **Admin → Obědy**, and set the price there, which is
+  the same for all of them. `lunch` in `prices.json` is only the price for the first start. `lunches.json` is, like the
+  items of Mlsník, only used at the first start. Editing a lunch keeps its bookings, removing it
+  removes them too. Lunches already paid for are not affected.
 - **Balance**: negative means the person owes money. A database trigger updates it with every
   transaction. When someone pays you, add it on their page in **Admin → Uživatelé**.
 - **QR codes**: print them from **Admin → QR kódy**. Scanning buys at once. Someone who is logged
@@ -186,8 +192,19 @@ on dark backgrounds too; in `favicon.svg` the outline is thicker, because icons 
   This needs Linux, and the printer must be paired with the computer where MlsKS runs. If the app runs
   elsewhere, use **Stáhnout štítek** (download label) and print the picture from a computer near the printer. In Docker,
   Bluetooth only works with host networking, which is how the `docker run` example above starts it. Darkness and speed are constants in `printer.go`.
-- **Sauna**: the entry code opens an empty transaction, the exit code fills in the price for the
-  exact time, but never for more than 2 hours (`saunaCap` in `money.go`).
+- **Sauna**: `sauna_per_hour` is the price for the whole sauna, not per person. Every minute is paid
+  equally by those who are inside. Preheating, and breaks when nobody is inside, are paid equally by
+  everyone who came to that heating.
+  - Whoever turns the sauna on scans a code or presses **Zapínám saunu**; preheating ends with the
+    first entry. If nobody noted it, 30 minutes are assumed and the page asks for the real time.
+  - The sauna counts as off after 30 empty minutes. Whoever forgets to leave is charged for 2 hours.
+  - **Zapsat návštěvu** notes a visit for several people at once. It counts immediately; they, the
+    person who wrote it, and admins can change or remove it at any time.
+  - Every change recalculates the prices of everyone in the same heating. If nobody comes after
+    preheating, nobody pays for it.
+  - The time limits are constants in `sauna.go`.
+- **Corrections**: admins can edit or remove any transaction with **Upravit** in **Admin → Transakce**
+  or on the user's page. A shared payment is edited as a whole, a sauna visit by its times.
 - **Split**: the payer gets the whole amount as credit and everyone taking part, including the
   payer, is charged their share. The payer can undo it for 10 minutes.
 - **Dark mode** follows the device. **Účet → Vzhled** changes it for the current device.

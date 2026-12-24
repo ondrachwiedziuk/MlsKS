@@ -1,8 +1,10 @@
 {{define "content"}}
 <h1>Mlsník</h1>
+{{if .Data.Mlsnik}}
 <ul class="goods">
   {{range .Data.Mlsnik}}<li><a href="/buy/mlsnik?item={{.Code}}"><span>{{.Name}}</span><b>{{money .Price}}</b></a></li>{{end}}
 </ul>
+{{else}}<p class="empty">V Mlsníku teď nic není.</p>{{end}}
 {{if .Data.Bezinka}}
 <h2>Bezinka</h2>
 <p class="note">Nejrychlejší je to přes QR kód u výčepu.</p>

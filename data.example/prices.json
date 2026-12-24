@@ -11,6 +11,6 @@
     { "code": "03", "name": "Bezinka 0,3 L", "price": 12 },
     { "code": "05", "name": "Bezinka 0,5 L", "price": 20 }
   ],
-  "sauna_per_hour": 60,
+  "sauna_per_hour": 100,
   "lunch": 90
 }

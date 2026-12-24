@@ -1,0 +1,16 @@
+{{define "content"}}
+<h1>Zapsat návštěvu sauny</h1>
+<p>Můžeš ji zapsat i za ostatní. Započítá se hned a každý si tu svou může kdykoliv upravit nebo odebrat.</p>
+{{with .Data}}
+{{with .Error}}<p class="flash bad" role="alert">{{.}}</p>{{end}}
+<form method="post" action="/sauna/new" class="stack">
+  <div class="pair">
+    <label>Od <input name="from" type="datetime-local" value="{{.From}}" required></label>
+    <label>Do <input name="to" type="datetime-local" value="{{.To}}"></label>
+  </div>
+  <p class="note">Pokud jsou ještě uvnitř, nech „Do“ prázdné. Jedna návštěva může trvat nejvýš {{.Cap}}.</p>
+  {{template "people" .People}}
+  <button>Zapsat</button>
+</form>
+{{end}}
+{{end}}

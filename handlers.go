@@ -88,7 +88,27 @@ func (a *App) undo(w http.ResponseWriter, r *http.Request, u *User) error {
 // ---- mlsník and bezinka ----
 
 func (a *App) mlsnik(w http.ResponseWriter, r *http.Request, u *User) error {
-	return a.render(w, r, u, 200, "mlsnik", "Mlsník", a.catalog.Get())
+	items, err := a.store.MlsnikItems(r.Context())
+	if err != nil {
+		return err
+	}
+	return a.render(w, r, u, 200, "mlsnik", "Mlsník", struct{ Mlsnik, Bezinka []Item }{items, a.catalog.Get().Bezinka})
+}
+
+// item finds something purchasable, or returns errNotFound.
+func (a *App) item(r *http.Request, kind, code string) (Item, error) {
+	if kind == "mlsnik" {
+		return a.store.MlsnikItem(r.Context(), code)
+	}
+	if kind == "lunch" && code == "" {
+		price, err := a.store.LunchPrice(r.Context())
+		return Item{Name: "Oběd", Price: price}, err
+	}
+	item, ok := a.catalog.Get().Item(kind, code)
+	if !ok {
+		return item, errNotFound
+	}
+	return item, nil
 }
 
 type buyData struct {
@@ -99,21 +119,31 @@ type buyData struct {
 
 func (a *App) buyPage(w http.ResponseWriter, r *http.Request, u *User) error {
 	kind := r.PathValue("kind")
-	item, ok := a.catalog.Get().Item(kind, r.FormValue("item"))
-	if !ok {
-		return errNotFound
+	item, err := a.item(r, kind, r.FormValue("item"))
+	if err != nil {
+		return err
 	}
 	return a.render(w, r, u, 200, "buy", item.Name, buyData{kind, item, u.Balance - item.Price})
 }
 
 func (a *App) buy(w http.ResponseWriter, r *http.Request, u *User) error {
-	return a.purchase(w, r, u, r.PathValue("kind"), r.PostFormValue("item"))
+	kind, code := r.PathValue("kind"), r.PostFormValue("item")
+	// Nobody pays another price than the one they confirmed.
+	if seen := r.PostFormValue("price"); seen != "" {
+		if item, err := a.item(r, kind, code); err == nil && seen != strconv.FormatInt(int64(item.Price), 10) {
+			return a.redirectBad(w, r, "/buy/"+kind+"?item="+url.QueryEscape(code), "Cena se mezitím změnila. Zkontroluj ji a potvrď nákup znovu.")
+		}
+	}
+	return a.purchase(w, r, u, kind, code)
 }
 
 func (a *App) purchase(w http.ResponseWriter, r *http.Request, u *User, kind, code string) error {
-	item, ok := a.catalog.Get().Item(kind, code)
-	if !ok {
+	item, err := a.item(r, kind, code)
+	if errors.Is(err, errNotFound) {
 		return userError("Tohle už není v nabídce.")
+	}
+	if err != nil {
+		return err
 	}
 	id, err := a.store.AddTransaction(r.Context(), Transaction{UserID: u.ID, Kind: kind, Name: item.Name, Amount: -item.Price})
 	if err != nil {
@@ -181,50 +211,6 @@ func (a *App) depart(w http.ResponseWriter, r *http.Request, u *User) error {
 	return a.redirect(w, r, "/", "Měj se! Odjezd je zaznamenaný.")
 }
 
-// ---- sauna ----
-
-func (a *App) sauna(w http.ResponseWriter, r *http.Request, u *User) error {
-	inside, err := a.store.OpenSauna(r.Context(), u.ID)
-	if err != nil {
-		return err
-	}
-	perHour := a.catalog.Get().SaunaPerHour
-	d := struct {
-		Since   *time.Time
-		PerHour Money
-		Spent   string
-		SoFar   Money
-		Cap     string
-	}{Since: inside, PerHour: perHour, Cap: formatDuration(saunaCap)}
-	if inside != nil {
-		spent := time.Since(*inside)
-		d.Spent, d.SoFar = formatDuration(spent), saunaPrice(perHour, spent)
-	}
-	return a.render(w, r, u, 200, "sauna", "Sauna", d)
-}
-
-func (a *App) saunaEnter(w http.ResponseWriter, r *http.Request, u *User) error {
-	entered, err := a.store.EnterSauna(r.Context(), u.ID)
-	if err != nil {
-		return err
-	}
-	if !entered {
-		return a.redirectBad(w, r, "/sauna", "V sauně už jsi. Pokud minule zůstal odchod nenaskenovaný, odejdi teď. Zaplatíš nejvýš za "+formatDuration(saunaCap)+".")
-	}
-	return a.redirect(w, r, "/sauna", "Užij si saunu. Při odchodu naskenuj kód pro odchod.")
-}
-
-func (a *App) saunaLeave(w http.ResponseWriter, r *http.Request, u *User) error {
-	id, err := a.store.LeaveSauna(r.Context(), u.ID, a.catalog.Get().SaunaPerHour)
-	if errors.Is(err, errNotFound) {
-		return a.redirectBad(w, r, "/sauna", "V sauně teď nejsi, takže není co platit.")
-	}
-	if err != nil {
-		return err
-	}
-	return a.redirect(w, r, txPath(id), "")
-}
-
 // ---- lunch ----
 
 type lunchRow struct {
@@ -238,9 +224,16 @@ func (a *App) lunch(w http.ResponseWriter, r *http.Request, u *User) error {
 	if err != nil {
 		return err
 	}
-	c := a.catalog.Get()
+	lunches, err := a.store.Lunches(r.Context())
+	if err != nil {
+		return err
+	}
+	price, err := a.store.LunchPrice(r.Context())
+	if err != nil {
+		return err
+	}
 	var open, closed []lunchRow
-	for _, l := range c.Lunches {
+	for _, l := range lunches {
 		row := lunchRow{Lunch: l, Booked: bookings[l.ID]}
 		row.Mine = slices.ContainsFunc(row.Booked, func(b Booking) bool { return b.UserID == u.ID })
 		if l.Open() {
@@ -249,18 +242,19 @@ func (a *App) lunch(w http.ResponseWriter, r *http.Request, u *User) error {
 			closed = append(closed, row)
 		}
 	}
-	slices.SortStableFunc(open, func(a, b lunchRow) int { return a.Deadline.Compare(b.Deadline) })
-	slices.SortStableFunc(closed, func(a, b lunchRow) int { return b.Deadline.Compare(a.Deadline) })
 	return a.render(w, r, u, 200, "lunch", "Oběd", struct {
 		Price        Money
 		Open, Closed []lunchRow
-	}{c.LunchPrice, open, closed})
+	}{price, open, closed})
 }
 
 func (a *App) openLunch(r *http.Request) (Lunch, error) {
-	l, ok := a.catalog.Get().Lunch(r.PostFormValue("id"))
-	if !ok {
+	l, err := a.store.Lunch(r.Context(), r.PostFormValue("id"))
+	if errors.Is(err, errNotFound) {
 		return l, userError("Tento oběd už není v nabídce.")
+	}
+	if err != nil {
+		return l, err
 	}
 	if !l.Open() {
 		return l, userError("Přihlašování na tento oběd už skončilo.")
@@ -536,6 +530,11 @@ func (a *App) accountRemove(w http.ResponseWriter, r *http.Request, u *User) err
 	}
 	if !u.CheckPassword(r.PostFormValue("current")) {
 		return a.redirectBad(w, r, "/account", "Současné heslo není správné.")
+	}
+	if inside, err := a.store.OpenSauna(r.Context(), u.ID); err != nil {
+		return err
+	} else if inside != nil {
+		return a.redirectBad(w, r, "/sauna", "Nejdřív odejdi ze sauny.")
 	}
 	if err := a.store.RemoveUser(r.Context(), u.ID); errors.Is(err, errLastAdmin) {
 		return a.redirectBad(w, r, "/account", capitalize(err.Error())+".")

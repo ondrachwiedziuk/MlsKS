@@ -1,4 +1,4 @@
 [
-  { "name": "Svíčková na smetaně", "cook": "Vzorový kuchař", "book_until": "2027-01-11 18:00" },
-  { "name": "Čočka na kyselo", "cook": "Jiná kuchařka", "book_until": "2027-01-12" }
+  { "name": "Svíčková na smetaně", "cook": "Vzorový kuchař", "date": "2027-01-12", "book_until": "2027-01-11 18:00" },
+  { "name": "Čočka na kyselo", "cook": "Jiná kuchařka", "date": "2027-01-13", "book_until": "2027-01-12" }
 ]

@@ -22,10 +22,31 @@
 </div>
 {{end}}
 
+{{define "people"}}
+<fieldset class="people">
+  <legend>Koho se to týká</legend>
+  {{range .}}
+  <label><input type="checkbox" name="person" value="{{.ID}}"{{if .Selected}} checked{{end}}> {{.Name}}{{if .Me}} (ty){{end}}</label>
+  {{end}}
+</fieldset>
+{{end}}
+
 {{define "adminnav"}}
 <nav class="sub" aria-label="Admin">
   <a href="/admin"{{if eq . "/admin"}} aria-current="page"{{end}}>Uživatelé</a>
+  <a href="/admin/mlsnik"{{if eq . "/admin/mlsnik"}} aria-current="page"{{end}}>Mlsník</a>
+  <a href="/admin/lunches"{{if eq . "/admin/lunches"}} aria-current="page"{{end}}>Obědy</a>
   <a href="/admin/transactions"{{if eq . "/admin/transactions"}} aria-current="page"{{end}}>Transakce</a>
   <a href="/admin/qr"{{if eq . "/admin/qr"}} aria-current="page"{{end}}>QR kódy</a>
 </nav>
+{{end}}
+
+{{define "removetx"}}
+<h2>Odebrat transakci</h2>
+<details><summary>Odebrat {{if .IsShared}}celou platbu všem{{else}}tuhle transakci{{end}}</summary>
+<form method="post" action="/admin/transactions/{{.ID}}/remove" class="stack">
+  <p>Zůstatky se přepočítají. Nejde to vzít zpět.</p>
+  <button>Odebrat</button>
+</form>
+</details>
 {{end}}

@@ -42,10 +42,10 @@
   <h2>Historie</h2>
   {{if .Data.Txs}}
   <div class="scroll"><table>
-    <thead><tr><th>Datum</th><th>Název</th><th class="num">Částka</th></tr></thead>
+    <thead><tr><th>Datum</th><th>Název</th><th class="num">Částka</th><th></th></tr></thead>
     <tbody>
     {{range .Data.Txs}}
-    <tr><td>{{when .CreatedAt}}</td><td>{{.Name}}{{if .Admin}} <b class="tag">Správce</b>{{end}}{{with .Description}}<small>{{.}}</small>{{end}}</td><td class="num">{{signed .Amount}}</td></tr>
+    <tr><td>{{when .CreatedAt}}</td><td>{{.Name}}{{if .Admin}} <b class="tag">Správce</b>{{end}}{{if .EditedAt}} <b class="tag">Upraveno</b>{{end}}{{with .Description}}<small>{{.}}</small>{{end}}</td><td class="num">{{signed .Amount}}</td><td class="num"><a href="/admin/transactions/{{.ID}}">Upravit</a></td></tr>
     {{end}}
     </tbody>
   </table></div>

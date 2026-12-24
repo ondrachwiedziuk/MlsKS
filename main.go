@@ -63,6 +63,25 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	if err := store.ImportMlsnik(ctx, catalog.Get().Mlsnik); err != nil {
+		return err
+	}
+	if err := store.ImportLunches(ctx, dataDir); err != nil {
+		return err
+	}
+	if err := store.ImportLunchPrice(ctx, catalog.Get().LunchPrice); err != nil {
+		return err
+	}
+	if err := store.adoptSaunaPrice(ctx, catalog.Get().SaunaPerHour); err != nil {
+		return err
+	}
+	go func() {
+		for range time.Tick(time.Minute) {
+			if err := store.CloseForgottenVisits(ctx); err != nil && ctx.Err() == nil {
+				log.Printf("closing forgotten sauna visits: %v", err)
+			}
+		}
+	}()
 	srv := &http.Server{
 		Addr:              cmp.Or(os.Getenv("LISTEN"), ":8080"),
 		Handler:           app.routes(),

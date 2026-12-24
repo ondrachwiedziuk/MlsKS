@@ -2,6 +2,7 @@ package main
 
 import (
 	"cmp"
+	"context"
 	"crypto/rand"
 	"errors"
 	"fmt"
@@ -12,6 +13,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -170,12 +172,9 @@ func (a *App) adminTransaction(w http.ResponseWriter, r *http.Request, u *User) 
 	if err != nil {
 		return err
 	}
-	amount, err := ParseMoney(strings.TrimSpace(r.PostFormValue("amount")))
+	amount, err := formAmount(r)
 	if err != nil {
-		return a.redirectBad(w, r, page, capitalize(err.Error())+".")
-	}
-	if amount == 0 {
-		return a.redirectBad(w, r, page, "Zadej částku.")
+		return a.problem(w, r, page, err)
 	}
 	name, err := formText(r, "name", "Název", false)
 	if err != nil {
@@ -186,12 +185,8 @@ func (a *App) adminTransaction(w http.ResponseWriter, r *http.Request, u *User) 
 		return a.problem(w, r, page, err)
 	}
 	fallback := "Přijatá platba"
-	switch r.PostFormValue("direction") {
-	case "credit":
-	case "charge":
-		amount, fallback = -amount, "Naúčtovaná částka"
-	default:
-		return a.redirectBad(w, r, page, "Vyber, jestli částku připsat, nebo naúčtovat.")
+	if amount < 0 {
+		fallback = "Naúčtovaná částka"
 	}
 	_, err = a.store.AddTransaction(r.Context(), Transaction{UserID: p.ID, Kind: "admin", Admin: true,
 		Name: cmp.Or(name, fallback), Description: description, Amount: amount})
@@ -199,6 +194,180 @@ func (a *App) adminTransaction(w http.ResponseWriter, r *http.Request, u *User) 
 		return err
 	}
 	return a.redirect(w, r, page, "Transakce je přidaná.")
+}
+
+// formAmount reads an amount to credit or charge; a charge is negative.
+func formAmount(r *http.Request) (Money, error) {
+	amount, err := ParseMoney(strings.TrimSpace(r.PostFormValue("amount")))
+	if err != nil {
+		return 0, userError(capitalize(err.Error()) + ".")
+	}
+	if amount == 0 {
+		return 0, userError("Zadej částku.")
+	}
+	switch r.PostFormValue("direction") {
+	case "credit":
+		return amount, nil
+	case "charge":
+		return -amount, nil
+	}
+	return 0, userError("Vyber, jestli částku připsat, nebo naúčtovat.")
+}
+
+// ---- corrections of transactions ----
+
+// editedTransaction loads the transaction. For a shared payment it is always the payer's part.
+func (a *App) editedTransaction(r *http.Request) (t Transaction, shares []Transaction, err error) {
+	id, err := pathID(r)
+	if err != nil {
+		return t, nil, err
+	}
+	if t, err = a.store.AnyTransaction(r.Context(), id); err != nil || !t.IsShared() {
+		return t, nil, err
+	}
+	return a.store.SharedPayment(r.Context(), t.Ref)
+}
+
+func (a *App) adminEditTransaction(w http.ResponseWriter, r *http.Request, u *User) error {
+	t, shares, err := a.editedTransaction(r)
+	if err != nil {
+		return err
+	}
+	if t.IsVisit {
+		return a.redirect(w, r, fmt.Sprintf("/sauna/visits/%d", t.ID), "")
+	}
+	users, err := a.store.Users(r.Context())
+	if err != nil {
+		return err
+	}
+	d := struct {
+		Transaction
+		Users   []*User
+		Size    Money // the amount without its sign
+		In, Out []splitPerson
+	}{Transaction: t, Users: users, Size: max(t.Amount, -t.Amount)}
+	if !t.IsShared() {
+		if !slices.ContainsFunc(users, func(p *User) bool { return p.ID == t.UserID }) {
+			d.Users = append(d.Users, &User{ID: t.UserID, Name: t.UserName}) // a removed user
+		}
+		return a.render(w, r, u, 200, "admin_tx", "Upravit transakci", d)
+	}
+	for _, sh := range shares {
+		d.In = append(d.In, splitPerson{ID: sh.UserID, Name: sh.UserName, Share: (-sh.Amount).String()})
+	}
+	for _, p := range users {
+		if !slices.ContainsFunc(shares, func(sh Transaction) bool { return sh.UserID == p.ID }) {
+			d.Out = append(d.Out, splitPerson{ID: p.ID, Name: p.Name})
+		}
+	}
+	return a.render(w, r, u, 200, "admin_shared", "Upravit rozdělenou platbu", d)
+}
+
+func (a *App) adminSaveTransaction(w http.ResponseWriter, r *http.Request, u *User) error {
+	t, _, err := a.editedTransaction(r)
+	if err != nil {
+		return err
+	}
+	if t.IsVisit {
+		return errNotFound
+	}
+	if err := a.saveTransaction(r, t); errors.Is(err, errGone) {
+		return a.redirectBad(w, r, r.URL.Path, capitalize(err.Error())+".")
+	} else if err != nil {
+		return a.problem(w, r, r.URL.Path, err)
+	}
+	log.Printf("admin %d edited transaction %d (was: user %d, %s, %s)", u.ID, t.ID, t.UserID, t.Name, t.Amount)
+	return a.redirect(w, r, fmt.Sprintf("/admin/transactions/%d", t.ID), "Transakce je upravená.")
+}
+
+func (a *App) saveTransaction(r *http.Request, t Transaction) (err error) {
+	if t.Name, err = formText(r, "name", "Název", true); err != nil {
+		return err
+	}
+	if t.Description, err = formText(r, "description", "Popis", false); err != nil {
+		return err
+	}
+	created, err := formTime(r, "created", "Datum")
+	if err != nil {
+		return err
+	}
+	if created == nil {
+		return userError("Vyplň datum.")
+	}
+	if t.CreatedAt = keepSeconds(t.CreatedAt, *created); t.CreatedAt.After(time.Now()) {
+		return userError("Datum nemůže být v budoucnosti.")
+	}
+	switch {
+	case t.IsShared():
+		shares, err := formShares(r)
+		if err != nil {
+			return err
+		}
+		return a.store.SaveShared(r.Context(), t, shares)
+	case !t.NoMoney():
+		if t.Amount, err = formAmount(r); err != nil {
+			return err
+		}
+		if t.UserID, err = strconv.ParseInt(r.PostFormValue("user"), 10, 64); err != nil {
+			return userError("Vyber uživatele.")
+		}
+	}
+	return a.store.SaveTransaction(r.Context(), t)
+}
+
+// formShares reads the fields share_<user id>. Empty and zero shares are left out.
+func formShares(r *http.Request) ([]Share, error) {
+	if err := r.ParseForm(); err != nil {
+		return nil, userError("Formulář se nepodařilo přečíst.")
+	}
+	var shares []Share
+	var total Money
+	for key := range r.PostForm {
+		number, ok := strings.CutPrefix(key, "share_")
+		value := strings.TrimSpace(r.PostForm.Get(key))
+		if !ok || value == "" {
+			continue
+		}
+		id, err := strconv.ParseInt(number, 10, 64)
+		if err != nil {
+			return nil, userError("Formulář není úplný. Začni prosím znovu.")
+		}
+		m, err := ParseMoney(value)
+		if err != nil {
+			return nil, userError(value + ": " + err.Error() + ".")
+		}
+		if m > 0 {
+			total += m
+			shares = append(shares, Share{id, m})
+		}
+	}
+	if len(shares) == 0 {
+		return nil, userError("Vyplň aspoň jeden podíl, nebo celou platbu odeber.")
+	}
+	if total > maxMoney {
+		return nil, userError("Nejvyšší možná částka je " + maxMoney.String() + ".")
+	}
+	return shares, nil
+}
+
+func (a *App) adminRemoveTransaction(w http.ResponseWriter, r *http.Request, u *User) error {
+	t, _, err := a.editedTransaction(r)
+	if err != nil {
+		return err
+	}
+	switch {
+	case t.IsVisit:
+		err = a.store.RemoveVisit(r.Context(), t.ID)
+	case t.IsShared():
+		err = a.store.RemoveShared(r.Context(), t.Ref)
+	default:
+		err = a.store.RemoveTransaction(r.Context(), t.ID)
+	}
+	if err != nil {
+		return err
+	}
+	log.Printf("admin %d removed transaction %d (user %d, %s, %s)", u.ID, t.ID, t.UserID, t.Name, t.Amount)
+	return a.redirect(w, r, "/admin/transactions", "Transakce je odebraná: "+t.Name+", "+t.UserName+".")
 }
 
 func (a *App) adminRemoveUser(w http.ResponseWriter, r *http.Request, u *User) error {
@@ -226,8 +395,12 @@ type qrCode struct {
 	SVG         template.HTML
 }
 
-func (a *App) qrCodes() []qrCode {
+func (a *App) qrCodes(ctx context.Context) ([]qrCode, error) {
 	c := a.catalog.Get()
+	lunch, err := a.store.LunchPrice(ctx)
+	if err != nil {
+		return nil, err
+	}
 	price := func(m Money) string { return m.String() + " " + c.Currency }
 	codes := []qrCode{
 		{Title: "Příjezd", Note: "Naskenuj, až dorazíš", Path: "/qr/arrive"},
@@ -237,19 +410,22 @@ func (a *App) qrCodes() []qrCode {
 		codes = append(codes, qrCode{Title: it.Name, Note: price(it.Price), Path: "/qr/bezinka/" + url.PathEscape(it.Code)})
 	}
 	codes = append(codes,
-		qrCode{Title: "Sauna – vstup", Note: price(c.SaunaPerHour) + " za hodinu", Path: "/qr/sauna/enter"},
+		qrCode{Title: "Sauna – zapnutí", Note: "Naskenuj, když ji zapínáš", Path: "/qr/sauna/heat"},
+		qrCode{Title: "Sauna – vstup", Note: price(c.SaunaPerHour) + "/h pro všechny dohromady", Path: "/qr/sauna/enter"},
 		qrCode{Title: "Sauna – odchod", Note: "Naskenuj při odchodu", Path: "/qr/sauna/leave"},
-		qrCode{Title: "Oběd", Note: price(c.LunchPrice), Path: "/qr/lunch"})
+		qrCode{Title: "Oběd", Note: price(lunch), Path: "/qr/lunch"})
 	for i := range codes {
 		codes[i].URL = a.link(codes[i].Path)
 	}
-	return codes
+	return codes, nil
 }
 
 func (a *App) adminQR(w http.ResponseWriter, r *http.Request, u *User) error {
-	codes := a.qrCodes()
+	codes, err := a.qrCodes(r.Context())
+	if err != nil {
+		return err
+	}
 	for i := range codes {
-		var err error
 		if codes[i].SVG, err = qrSVG(codes[i].URL); err != nil {
 			return err
 		}
@@ -268,7 +444,11 @@ func (a *App) adminQR(w http.ResponseWriter, r *http.Request, u *User) error {
 
 // adminLabel is the picture of one label, for printing from another computer.
 func (a *App) adminLabel(w http.ResponseWriter, r *http.Request, u *User) error {
-	for _, c := range a.qrCodes() {
+	codes, err := a.qrCodes(r.Context())
+	if err != nil {
+		return err
+	}
+	for _, c := range codes {
 		if c.Path == r.FormValue("code") {
 			img, err := drawLabel(c)
 			if err != nil {
@@ -293,8 +473,12 @@ func (a *App) adminPrint(w http.ResponseWriter, r *http.Request, u *User) error 
 	if i < 0 {
 		return a.redirectBad(w, r, "/admin/qr", "Vyber tiskárnu.")
 	}
+	codes, err := a.qrCodes(r.Context())
+	if err != nil {
+		return err
+	}
 	var labels []*image.Paletted
-	for _, c := range a.qrCodes() {
+	for _, c := range codes {
 		if code == "all" || code == c.Path {
 			img, err := drawLabel(c)
 			if err != nil {

@@ -1,0 +1,24 @@
+{{define "content"}}
+{{template "adminnav" "/admin/transactions"}}
+{{with .Data}}
+<h1>Upravit transakci</h1>
+<p><a href="/admin/users/{{.UserID}}">{{.UserName}}</a>, {{when .CreatedAt}}{{if .EditedAt}} <b class="tag">Upraveno {{when .EditedAt}}</b>{{end}}</p>
+<form method="post" action="/admin/transactions/{{.ID}}" class="stack">
+  {{if not .NoMoney}}
+  <label>Uživatel <select name="user">{{$owner := .UserID}}{{range .Users}}<option value="{{.ID}}"{{if eq .ID $owner}} selected{{end}}>{{.Name}}</option>{{end}}</select></label>
+  <fieldset class="choice">
+    <legend>Druh</legend>
+    <label><input type="radio" name="direction" value="credit"{{if gt .Amount 0}} checked{{end}}> Připsat</label>
+    <label><input type="radio" name="direction" value="charge"{{if le .Amount 0}} checked{{end}}> Naúčtovat</label>
+  </fieldset>
+  <label>Částka <input name="amount" inputmode="decimal" value="{{.Size}}" required autocomplete="off"></label>
+  {{end}}
+  <label>Název <input name="name" value="{{.Name}}" required maxlength="200" autocomplete="off"></label>
+  <label>Popis (nepovinný) <input name="description" value="{{.Description}}" maxlength="200" autocomplete="off"></label>
+  <label>Datum <input name="created" type="datetime-local" value="{{minute .CreatedAt}}" required></label>
+  {{if or (eq .Kind "arrival") (eq .Kind "departure")}}<p class="note">Tohle je jen záznam. Kdo je právě tady, se mění v údajích uživatele.</p>{{end}}
+  <button>Uložit</button>
+</form>
+{{template "removetx" .}}
+{{end}}
+{{end}}
